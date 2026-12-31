@@ -592,8 +592,8 @@ class DropButton extends Control [ cornerRadius = 8, padding = [0, 4, 0, 13],
 class KeyHint [ width = 100%, height = 18, padding = [1, 0, 0, 0],
     shortcut: string = "",
     what: string = "",
-    layout: SimpleLayout [ axis = x, align = baseline ],
-    k: Text [ width = 44, fontSize = 10.5, textColor = { @theme.colorTextMuted }, text = { classroot.shortcut } ],
+    layout: SimpleLayout [ axis = x, align = center ],
+    k: KeyLabel [ width = 56, fontSize = 10.5, shortcut = { classroot.shortcut } ],
     v: Text [ fontSize = 11.5, wrap = false, textColor = { @theme.colorTextMuted }, text = { classroot.what } ]
     ]
 
@@ -612,7 +612,7 @@ class EditTag [ cornerRadius = @theme.radiusM,
     x2: Control [ fill = null,
         width = { app.phone ? 32 : contentWidth }, height = { app.phone ? 32 : contentHeight },
         accessibilityLabel = { "Remove " + classroot.t },
-        g: Text [ x = { app.phone ? 12 : 0 }, y = { app.phone ? 8 : 0 }, fontSize = 11, textColor = { @theme.colorTextMuted }, text = "×" ],
+        g: CloseIcon [ x = { app.phone ? 11 : 0 }, y = { app.phone ? 11 : 2 }, iconSize = 10, ink = { @theme.colorTextMuted } ],
         press() { app.setDraftField("labels", (app.draft.value.it?.labels ?? []).filter((l) => l != classroot.t)) }
         ]
     ]
@@ -1188,7 +1188,7 @@ App [ fill = { @theme.colorBackground }, textColor = { @theme.colorText }, minWi
             layout: SimpleLayout [ axis = x, spacing = 5 ],
             Text [ fontSize = 18, fontWeight = semibold, letterSpacing = { -0.02 * fontSize }, wrap = false,
                 textColor = { @theme.colorAccent }, text = "Declare",
-                onClick() { app.openURL("../homepage/homepage.declare") }
+                onClick() { app.openURL("../homepage/") }
                 ],
             Text [ fontSize = 18, fontWeight = semibold, letterSpacing = { -0.02 * fontSize }, wrap = false,
                 visible = { !app.compact }, text = "Tracker" ]
@@ -1408,8 +1408,9 @@ App [ fill = { @theme.colorBackground }, textColor = { @theme.colorText }, minWi
                     act: Control [ height = 28, cornerRadius = @theme.radiusM, padding = [0, 10, 0, 10],
                         accessibilityLabel = "Set status",
                         fill = { hovered ? @theme.bulkHover : null },
-                        t: Text [ y = center, fontSize = 12.5, wrap = false,
-                            textColor = { @theme.colorTextInverse }, text = "Set status ▾" ],
+                        layout: SimpleLayout [ axis = x, spacing = 4, align = center ],
+                        t: Text [ fontSize = 12.5, wrap = false, textColor = { @theme.colorTextInverse }, text = "Set status" ],
+                        ChevronIcon [ iconSize = 12, ink = { @theme.colorTextInverse } ],
                         menu = { app.bulkMenu }
                         ],
                     del: Control [ height = 28, cornerRadius = @theme.radiusM, padding = [0, 10, 0, 10],
@@ -1422,8 +1423,7 @@ App [ fill = { @theme.colorBackground }, textColor = { @theme.colorText }, minWi
                     clr: Control [ height = 28, cornerRadius = @theme.radiusM, width = 28,
                         accessibilityLabel = "Clear selection",
                         fill = { hovered ? @theme.bulkHover : null },
-                        t: Text [ x = 0, y = center, width = 28, textAlign = center, fontSize = 13,
-                            textColor = { @theme.colorTextInverse }, text = "×" ],
+                        CloseIcon [ x = center, y = center, iconSize = 12, ink = { @theme.colorTextInverse } ],
                         press() { app.takeSelection(null) }
                         ]
                     ]
@@ -1514,10 +1514,10 @@ App [ fill = { @theme.colorBackground }, textColor = { @theme.colorText }, minWi
                 keys: View [ width = 100%, padding = [0, 0, 8, 0],
                     layout: SimpleLayout [ axis = y, spacing = 6 ],
                     cap: RailCaption [ text = "KEYBOARD" ],
-                    KeyHint [ shortcut = "⌘K", what = "Search" ],
-                    KeyHint [ shortcut = "↵", what = "Open selected row" ],
-                    KeyHint [ shortcut = "⌫", what = "Delete selection" ],
-                    KeyHint [ shortcut = "esc", what = "Close · clear" ]
+                    KeyHint [ shortcut = "Ctrl+K", what = "Search" ],
+                    KeyHint [ shortcut = "Enter", what = "Open selected row" ],
+                    KeyHint [ shortcut = "Backspace", what = "Delete selection" ],
+                    KeyHint [ shortcut = "Escape", what = "Close · clear" ]
                     ]
                 ]
             ]

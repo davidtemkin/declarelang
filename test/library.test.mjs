@@ -354,6 +354,46 @@ await test("Menu: a row's key shows as the person's keyboard spells it (Keyboard
   app.m.close();
 });
 
+await test("Menu: Return, Escape, Delete and Tab are drawn on a Mac and written out elsewhere", async () => {
+  const { Keys, KEYS_ON_MAC } = await import("../runtime/dist/keys.js");
+  const app = await boot(`App [ width = 800, height = 300,
+    m: Menu [ items = { [ ({ id: "s", label: "Send", key: "Ctrl+Enter" }), ({ id: "x", label: "Stop", key: "Escape" }) ] } ],
+    btn: View [ x = 50, y = 10, width = 120, height = 30 ] ]`);
+  app.m.openFor(app.btn); settle();
+  const typed = [], drawn = [];
+  const walk = (v) => { if (typeof v.text === "string" && v.text !== "" && v.visible) typed.push(v.text); if (v.constructor.name === "KeyIcon") drawn.push(v.key); for (const c of v.childViews ?? []) walk(c); };
+  walk(app.m);
+  if (KEYS_ON_MAC) { assert.deepEqual(drawn, ["↩", "⎋"]); assert.ok(!typed.join("").match(/[↩⎋]/), typed.join(" ")); }
+  else { assert.deepEqual(drawn, []); assert.ok(typed.includes("Ctrl+Enter") && typed.includes("Esc"), typed.join(" ")); }
+  assert.ok(app.m.widestKey >= Keys.keyLabel("Escape").length, "the key column has room for them");
+  app.m.close();
+});
+
+await test("Menu: on a phone a submenu's rows take the menu's place, under a row that goes back", async () => {
+  const app = await boot(`App [ width = 390, height = 700,
+    m: Menu [ items = { [ ({ id: "a", label: "Find" }), ({ id: "b", label: "More", submenu: [ ({ id: "c", label: "Inside" }) ] }) ] } ],
+    btn: View [ x = 50, y = 10, width = 120, height = 30 ] ]`);
+  const labels = () => { const out = []; const walk = (v) => { if (typeof v.text === "string" && v.text !== "" && v.visible) out.push(v.text); for (const c of v.childViews ?? []) walk(c); }; walk(app.m); return out; };
+  app.m.openFor(app.btn); settle();
+  assert.deepEqual(labels(), ["Find", "More"]);
+  app.m._trail = [{ label: "More", items: [{ id: "c", label: "Inside" }] }]; settle();
+  assert.deepEqual(labels(), ["More", "Inside"]);
+  app.m._trail = []; settle();
+  assert.deepEqual(labels(), ["Find", "More"]);
+  app.m.close();
+});
+
+// A visitor's first click comes before the service worker is there, and only a folder with a page
+// of its own answers without it: a `.declare` address would download.
+await test("the homepage links to programs by their folders, and each folder has a page", async () => {
+  const { existsSync, readFileSync } = await import("node:fs");
+  for (const f of ["apps/homepage/homepage.declare", "apps/homepage/how-it-works/article.declare"]) {
+    const links = [...readFileSync(new URL("../" + f, import.meta.url), "utf8").matchAll(/app\.site \+ "(apps\/[^"?#]*)/g)].map((m) => m[1]);
+    assert.ok(links.length > 0);
+    for (const to of links) assert.ok(to.endsWith("/") && existsSync(new URL(`../${to}index.html`, import.meta.url)), `${f}: ${to}`);
+  }
+});
+
 await test("Button: its own padding widens it — the label keeps its room instead of leaving the box", async () => {
   const app = await boot(`App [ width = 400, height = 300,
     a: Button [ label = "Save changes" ],

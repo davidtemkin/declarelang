@@ -109,9 +109,9 @@ class HowItWorks [ width = { app.articleWidth }, padding = [72, 0, 72, 0], selec
         links: View [ width = 100%,
             layout: WrappingLayout [ spacing = 22, rowSpacing = 10 ],
             SmallLink [ fontSize = 15, text = "Reopen this page on the canvas renderer",
-                link = { app.site + "apps/homepage/homepage.declare?render=canvas#architecture" } ],
+                link = { app.site + "apps/homepage/?render=canvas#architecture" } ],
             SmallLink [ fontSize = 15, text = "Read this page’s source",
-                link = { app.site + "apps/homepage/homepage.declare?viewer=reader" } ]
+                link = { app.site + "apps/homepage/?viewer=reader" } ]
             ]
         ],
 

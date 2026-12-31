@@ -62,5 +62,6 @@ is its command and `group` its `group`; for a shortcut, `origin` is the declarin
 
 ## keyLabel()
 A key as the person's keyboard spells it, from the way a binding writes it: `Ctrl+Shift+S` is
-`⇧⌘S` on a Mac and stays `Ctrl+Shift+S` elsewhere. Menus and the `ShortcutsPanel` show keys
-this way; a tooltip or a sheet of your own that names a key calls it, so all of them agree.
+`⇧⌘S` on a Mac and stays `Ctrl+Shift+S` elsewhere; `Enter` is `↩` on a Mac and stays `Enter`. Menus and the `ShortcutsPanel` show keys
+this way; a tooltip or a sheet of your own that names a key calls it, so all of them agree. To show one
+as a view, use `KeyLabel`, which draws Return, Escape, Delete and Tab as icons.

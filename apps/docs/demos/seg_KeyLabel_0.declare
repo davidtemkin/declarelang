@@ -1,0 +1,3 @@
+App [ width = 200, height = 60,
+    KeyLabel [ x = 20, y = 20, shortcut = "Ctrl+Enter" ]
+    ]

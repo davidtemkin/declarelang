@@ -305,7 +305,9 @@ class Link [
     baseline: number = { this.chip.y + this.chip.baseline },
     width = { this.contentWidth },
     layout: SimpleLayout [ axis = x, spacing = 8, align = baseline ],
-    arrow: Mono [ fontSize = { @theme.scaledFont(14) }, visible = { :arrow }, textColor = { @theme.colorTextFaint }, text = "→" ],
+    arrow: ArrowIcon [ baseline: number = { this.height - 2 },
+        dir = "right", iconSize = { @theme.scaledFont(14) }, visible = { :arrow }, ink = { @theme.colorTextFaint }
+        ],
     chip:  Chip [ kind = "class", cls = { "" + :name }, label = { "" + :name } ]
     ]
 
@@ -581,7 +583,9 @@ class ReadStrip [ width = 100%, cornerRadius = 10, visible = { :n > 0 },
         press() { classroot.open = !classroot.open },
         title: View [ width = 100%,
             layout: SimpleLayout [ axis = x, spacing = 10, align = baseline ],
-            Mono [ fontSize = { @theme.scaledFont(15) }, wrap = false, textColor = { @theme.colorAccent }, text = { classroot.open ? "▼" : "▶" } ],
+            ChevronIcon [ baseline: number = { this.height - 2 },
+                iconSize = { @theme.scaledFont(15) }, ink = { @theme.colorAccent }, dir = { classroot.open ? "down" : "right" }
+                ],
             Muted [ fontSize = { @theme.scaledFont(13) }, wrap = false, text = "from" ],
             Chip [ kind = "class", cls = { classroot.cname }, label = { classroot.cname } ],
             Mono [ fontSize = { @theme.scaledFont(13) }, wrap = false, textColor = { @theme.colorTextFaint },
@@ -616,7 +620,9 @@ class Strip [ width = 100%, cornerRadius = 10,
         press() { classroot.open = !classroot.open },
         title: View [ x = 16, y = 12, width = { parent.width - 32 },
             layout: WrappingLayout [ spacing = 10, rowSpacing = 4, align = baseline ],
-            Mono [ fontSize = { @theme.scaledFont(15) }, wrap = false, textColor = { @theme.colorAccent }, text = { classroot.open ? "▼" : "▶" } ],
+            ChevronIcon [ baseline: number = { this.height - 2 },
+                iconSize = { @theme.scaledFont(15) }, ink = { @theme.colorAccent }, dir = { classroot.open ? "down" : "right" }
+                ],
             Muted [ fontSize = { @theme.scaledFont(13) }, wrap = false, text = "from" ],
             Chip [ kind = "class", cls = { classroot.cname }, label = { classroot.cname } ],
             Mono [ fontSize = { @theme.scaledFont(13) }, wrap = false, textColor = { @theme.colorTextFaint },
@@ -2127,7 +2133,7 @@ App [ fill = { @theme.colorBackground }, appName = "Declare Docs",
         }
         if (id.startsWith("operational:")) { app.openURL("../../docs/operational/" + id.slice("operational:".length) + ".md"); return }
         if (id == "spec:core") { app.openURL("../../docs/declare.md"); return }
-        if (id == "essay:why-declare") { app.openURL("../homepage/homepage.declare") }
+        if (id == "essay:why-declare") { app.openURL("../homepage/") }
         },
 
     /* ## The detail column
@@ -2266,7 +2272,7 @@ App [ fill = { @theme.colorBackground }, appName = "Declare Docs",
             Text [ fontSize = 18, fontWeight = semibold, letterSpacing = { -0.02 * fontSize }, wrap = false,
                 fontFamily = { app.faces.helvetica },
                 textColor = { @theme.wordmark }, text = "Declare",
-                onClick() { app.openURL("../homepage/homepage.declare") }
+                onClick() { app.openURL("../homepage/") }
                 ],
             Text [ fontSize = 18, fontWeight = semibold, letterSpacing = { -0.02 * fontSize }, wrap = false,
                 fontFamily = { app.faces.helvetica },

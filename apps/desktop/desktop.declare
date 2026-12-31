@@ -470,11 +470,11 @@ class DeskWindow extends Window [ width = 560, height = 400,
 // keyboard, focus and pressed states; dim when there is nowhere to go
 
 class BarArrow extends Control [ width = 26, height = 23, cornerRadius = 6,
-    glyph: string = "",
-    accessibilityLabel = { glyph == "‹" ? "Back" : "Forward" },
+    dir: string = "left",
+    accessibilityLabel = { dir == "left" ? "Back" : "Forward" },
     fill = { hovered ? @theme.colorControlHovered : null },
-    t: Text [ x = center, y = -3, fontSize = 22, wrap = false, text = { classroot.glyph },
-        textColor = { classroot.disabled ? @theme.colorTextMuted : @theme.colorText },
+    ChevronIcon [ x = center, y = center, iconSize = 18, dir = { classroot.dir },
+        ink = { classroot.disabled ? @theme.colorTextMuted : @theme.colorText },
         opacity = { classroot.disabled ? 0.45 : 1 } ]
     ]
 
@@ -486,10 +486,10 @@ class BarArrow extends Control [ width = 26, height = 23, cornerRadius = 6,
 class DeskNav [ y = { Math.round((parent.height - this.height) / 2) }, height = 23,
     win: DeskWindow = { parent.parent.parent.parent as DeskWindow },
     layout: SimpleLayout [ axis = x, spacing = 2 ],
-    BarArrow [ glyph = "‹", disabled = { classroot.win.trailAt <= 0 },
+    BarArrow [ dir = "left", disabled = { classroot.win.trailAt <= 0 },
         press() { classroot.win.travel(-1) }
         ],
-    BarArrow [ glyph = "›", disabled = { classroot.win.trailAt >= classroot.win.trail.length - 1 },
+    BarArrow [ dir = "right", disabled = { classroot.win.trailAt >= classroot.win.trail.length - 1 },
         press() { classroot.win.travel(1) }
         ]
     ]
@@ -681,7 +681,7 @@ class ShortcutLine extends ShortcutRow [ height = 24,
     Text [ y = center, shrinks = true, maxLines = 1, fontSize = 13, text = { "" + :label },
         textColor = { :enabled == false ? @theme.colorTextFaint : @theme.colorText } ],
     Spacer [ ],
-    Text [ y = center, fontSize = 13, text = { "" + :key }, textColor = { @theme.colorTextMuted } ]
+    KeyLabel [ y = center, shortcut = { "" + :key } ]
     ]
 
 
@@ -900,8 +900,8 @@ class ListColumn extends FilesColumn [
                 fi: FilePicture [ x = 12, y = center, visible = { !:hasKids } ],
                 nm: Text [ x = 34, y = center, fontSize = 13, wrap = false, width = { parent.width - 52 },
                     textColor = { parent.on ? @theme.colorAccentText : @theme.colorText }, text = { "" + :name } ],
-                chev: Text [ x = { parent.width - 15 }, y = center, fontSize = 12, visible = { :hasKids },
-                    textColor = { parent.on ? @theme.colorAccentText : @theme.colorTextFaint }, text = "›" ]
+                chev: ChevronIcon [ x = { parent.width - 18 }, y = center, iconSize = 12, dir = "right", visible = { :hasKids },
+                    ink = { parent.on ? @theme.colorAccentText : @theme.colorTextFaint } ]
                 ]
             ],
         edge: View [ x = { parent.width - 1 }, y = 0, width = 1, height = 100%, fill = { @theme.colorLine } ]
@@ -2698,7 +2698,7 @@ App [ appName = "Declare Desktop", scrolls = none,   // a fixed stage: overflow 
         else if (id == "about-desktop") app.launcher.openAbout(app.launcher.desk)
         else if (id == "about-app") app.launcher.openAbout(cur)
         else if (id == "source-desktop") app.launcher.openSource(app.launcher.desk)
-        else if (id == "home") app.openURL("../homepage/homepage.declare")   // relative to this program, as every address is
+        else if (id == "home") app.openURL("../homepage/")   // relative to this program, as every address is
         else if (id == "source") app.launcher.openSource(cur)
         else if (id == "quit") app.wm.quitApp(cur)
         else if (id.indexOf("win:") == 0) app.wm.focusWin(app.wm.windows()[+id.slice(4)])
@@ -2993,7 +2993,7 @@ App [ appName = "Declare Desktop", scrolls = none,   // a fixed stage: overflow 
         const out: object[] = []
         for (const g of groups) {
             out.push(({ kind: "head", text: g == "" ? "Shortcuts" : g }))
-            for (const r of list) if ("" + r.group == g) out.push(({ kind: "line", label: r.label, key: r.keyLabel ?? r.key, enabled: r.enabled }))
+            for (const r of list) if ("" + r.group == g) out.push(({ kind: "line", label: r.label, key: r.key, enabled: r.enabled }))
             }
         return out
         },

@@ -1,7 +1,7 @@
 {
  "meta": {
   "version": 1,
-  "buildId": "9c5459414328",
+  "buildId": "fabe57ed1d68",
   "note": "The documentation model for tools, read from disk: declare-help, the link check, the eval harness, and any agent. It holds the reference by name (a class lists its members as ids to look up there), the spine, the types, the tenets and the guide's list. The docs app and the desktop read files of their own, written in the same pass: apps/docs/docs-index.json and pages/, which also hold the language forms, and apps/desktop/docs-tree.json.",
   "pipeline": {
    "assembledFrom": [
@@ -3743,6 +3743,7 @@
       "disclosure",
       "field",
       "gauge",
+      "icons/keys",
       "menu",
       "radiogroup",
       "shortcutspanel",
@@ -9529,6 +9530,8 @@
    "TextLargeIcon": "library/icons/textsize.declare",
    "Icon": "library/icons/icon.declare",
    "IconHost": "library/icons/icon.declare",
+   "KeyIcon": "library/icons/keys.declare",
+   "KeyLabel": "library/icons/keys.declare",
    "CutIcon": "library/icons/everyday.declare",
    "CopyIcon": "library/icons/everyday.declare",
    "PasteIcon": "library/icons/everyday.declare",
@@ -14028,6 +14031,7 @@
     "DataGridEdit",
     "Icon",
     "IconHost",
+    "KeyLabel",
     "Floating",
     "OverlayStrata",
     "Window",
@@ -15213,6 +15217,7 @@
     "DataGridEdit",
     "Icon",
     "IconHost",
+    "KeyLabel",
     "Floating",
     "OverlayStrata",
     "Window",
@@ -15860,6 +15865,7 @@
     "DataGridEdit",
     "Icon",
     "IconHost",
+    "KeyLabel",
     "Floating",
     "OverlayStrata",
     "Window",
@@ -16409,6 +16415,7 @@
     "DataGridEdit",
     "Icon",
     "IconHost",
+    "KeyLabel",
     "Floating",
     "OverlayStrata",
     "Window",
@@ -16749,6 +16756,7 @@
     "DataGridEdit",
     "Icon",
     "IconHost",
+    "KeyLabel",
     "Floating",
     "OverlayStrata",
     "Window",
@@ -17454,6 +17462,7 @@
     "DataGridEdit",
     "Icon",
     "IconHost",
+    "KeyLabel",
     "Floating",
     "OverlayStrata",
     "Window",
@@ -17738,6 +17747,7 @@
     "DataGridEdit",
     "Icon",
     "IconHost",
+    "KeyLabel",
     "Floating",
     "OverlayStrata",
     "Window",
@@ -21403,7 +21413,7 @@
    "id": "Keyboard.method.keyLabel",
    "name": "keyLabel",
    "kind": "method",
-   "doc": "A key as the person's keyboard spells it, from the way a binding writes it: `Ctrl+Shift+S` is\n`⇧⌘S` on a Mac and stays `Ctrl+Shift+S` elsewhere. Menus and the `ShortcutsPanel` show keys\nthis way; a tooltip or a sheet of your own that names a key calls it, so all of them agree.",
+   "doc": "A key as the person's keyboard spells it, from the way a binding writes it: `Ctrl+Shift+S` is\n`⇧⌘S` on a Mac and stays `Ctrl+Shift+S` elsewhere; `Enter` is `↩` on a Mac and stays `Enter`. Menus and the `ShortcutsPanel` show keys\nthis way; a tooltip or a sheet of your own that names a key calls it, so all of them agree. To show one\nas a view, use `KeyLabel`, which draws Return, Escape, Delete and Tab as icons.",
    "api": true,
    "internal": false,
    "source": {
@@ -23610,6 +23620,7 @@
     "DataGridEdit",
     "Icon",
     "IconHost",
+    "KeyLabel",
     "Floating",
     "OverlayStrata",
     "Window",
@@ -23703,6 +23714,7 @@
     "DataGridEdit",
     "Icon",
     "IconHost",
+    "KeyLabel",
     "Floating",
     "OverlayStrata",
     "Window",
@@ -23877,6 +23889,7 @@
     "DataGridEdit",
     "Icon",
     "IconHost",
+    "KeyLabel",
     "Floating",
     "OverlayStrata",
     "Window",
@@ -24379,6 +24392,7 @@
     "DataGridEdit",
     "Icon",
     "IconHost",
+    "KeyLabel",
     "Floating",
     "OverlayStrata",
     "Window",
@@ -26809,6 +26823,7 @@
     "DataGridEdit",
     "Icon",
     "IconHost",
+    "KeyLabel",
     "Floating",
     "OverlayStrata",
     "Window",
@@ -27020,6 +27035,7 @@
     "DataGridEdit",
     "Icon",
     "IconHost",
+    "KeyLabel",
     "Floating",
     "OverlayStrata",
     "Window",
@@ -27621,6 +27637,7 @@
     "DataGridEdit",
     "Icon",
     "IconHost",
+    "KeyLabel",
     "Floating",
     "OverlayStrata",
     "Window",
@@ -27723,6 +27740,7 @@
     "DataGridEdit",
     "Icon",
     "IconHost",
+    "KeyLabel",
     "Floating",
     "OverlayStrata",
     "Window",
@@ -28406,6 +28424,7 @@
     "DataGridEdit",
     "Icon",
     "IconHost",
+    "KeyLabel",
     "Floating",
     "OverlayStrata",
     "Window",
@@ -29432,6 +29451,7 @@
     "DataGridEdit",
     "Icon",
     "IconHost",
+    "KeyLabel",
     "Floating",
     "OverlayStrata",
     "Window",
@@ -31845,6 +31865,7 @@
     "DataGridEdit",
     "Icon",
     "IconHost",
+    "KeyLabel",
     "Floating",
     "OverlayStrata",
     "Window",
@@ -33189,6 +33210,7 @@
     "DataGridEdit",
     "Icon",
     "IconHost",
+    "KeyLabel",
     "Floating",
     "OverlayStrata",
     "Window",
@@ -36041,6 +36063,7 @@
     "DataGridEdit",
     "Icon",
     "IconHost",
+    "KeyLabel",
     "Floating",
     "OverlayStrata",
     "Window",
@@ -36531,6 +36554,7 @@
     "DataGridEdit",
     "Icon",
     "IconHost",
+    "KeyLabel",
     "Floating",
     "OverlayStrata",
     "Window",
@@ -36639,6 +36663,7 @@
     "DataGridEdit",
     "Icon",
     "IconHost",
+    "KeyLabel",
     "Floating",
     "OverlayStrata",
     "Window",
@@ -36875,6 +36900,7 @@
     "DataGridText",
     "Icon",
     "IconHost",
+    "KeyLabel",
     "Floating",
     "OverlayStrata",
     "Window",
@@ -37833,6 +37859,7 @@
     "MoonIcon",
     "AutoIcon",
     "TextSizeIcon",
+    "KeyIcon",
     "LineIcon",
     "ArrowIcon"
    ],
@@ -37911,6 +37938,7 @@
     "MoonIcon",
     "AutoIcon",
     "TextSizeIcon",
+    "KeyIcon",
     "LineIcon",
     "ArrowIcon"
    ],
@@ -37990,6 +38018,7 @@
     "MoonIcon",
     "AutoIcon",
     "TextSizeIcon",
+    "KeyIcon",
     "LineIcon",
     "ArrowIcon"
    ],
@@ -38060,6 +38089,7 @@
     "MoonIcon",
     "AutoIcon",
     "TextSizeIcon",
+    "KeyIcon",
     "LineIcon",
     "ArrowIcon"
    ],
@@ -38139,6 +38169,7 @@
     "MoonIcon",
     "AutoIcon",
     "TextSizeIcon",
+    "KeyIcon",
     "LineIcon",
     "ArrowIcon"
    ],
@@ -38216,6 +38247,7 @@
     "MoonIcon",
     "AutoIcon",
     "TextSizeIcon",
+    "KeyIcon",
     "LineIcon",
     "ArrowIcon"
    ],
@@ -38293,6 +38325,7 @@
     "MoonIcon",
     "AutoIcon",
     "TextSizeIcon",
+    "KeyIcon",
     "LineIcon",
     "ArrowIcon"
    ],
@@ -38407,6 +38440,7 @@
     "MoonIcon",
     "AutoIcon",
     "TextSizeIcon",
+    "KeyIcon",
     "LineIcon",
     "ArrowIcon"
    ],
@@ -38504,6 +38538,7 @@
     "SunIcon",
     "AutoIcon",
     "TextSizeIcon",
+    "KeyIcon",
     "LineIcon",
     "ArrowIcon"
    ],
@@ -38581,6 +38616,7 @@
     "SunIcon",
     "MoonIcon",
     "TextSizeIcon",
+    "KeyIcon",
     "LineIcon",
     "ArrowIcon"
    ],
@@ -38682,6 +38718,7 @@
     "SunIcon",
     "MoonIcon",
     "AutoIcon",
+    "KeyIcon",
     "LineIcon",
     "ArrowIcon"
    ],
@@ -38970,6 +39007,7 @@
     "MoonIcon",
     "AutoIcon",
     "TextSizeIcon",
+    "KeyIcon",
     "LineIcon",
     "ArrowIcon"
    ],
@@ -39025,6 +39063,7 @@
     "DataGridText",
     "DataGridEdit",
     "IconHost",
+    "KeyLabel",
     "Floating",
     "OverlayStrata",
     "Window",
@@ -39169,6 +39208,7 @@
     "DataGridText",
     "DataGridEdit",
     "Icon",
+    "KeyLabel",
     "Floating",
     "OverlayStrata",
     "Window",
@@ -39192,6 +39232,211 @@
    "reads": {
     "theme": [
      "colorText"
+    ],
+    "provided": []
+   }
+  },
+  "KeyIcon.key": {
+   "id": "KeyIcon.key",
+   "name": "key",
+   "kind": "attribute",
+   "doc": "Which key, by the character that stands for it: `↩`, `⎋`, `⌫`, `⌦` or `⇥`.",
+   "api": true,
+   "internal": false,
+   "source": {
+    "file": "library/icons/keys.declare",
+    "line": 0
+   },
+   "parent": "KeyIcon",
+   "seeAlso": [],
+   "type": "string",
+   "default": "\"↩\"",
+   "readOnly": false,
+   "inheritedFrom": null
+  },
+  "KeyIcon.method.draw": {
+   "id": "KeyIcon.method.draw",
+   "name": "draw",
+   "kind": "method",
+   "doc": "Renders the key.",
+   "api": true,
+   "internal": false,
+   "source": {
+    "file": "library/icons/keys.declare",
+    "line": 0
+   },
+   "parent": "KeyIcon",
+   "seeAlso": [],
+   "signature": "draw(d)",
+   "overrides": {
+    "from": "View",
+    "was": null
+   }
+  },
+  "KeyIcon": {
+   "id": "KeyIcon",
+   "name": "KeyIcon",
+   "kind": "class",
+   "doc": "A key drawn as the Mac draws it: Return, Escape, Delete, forward Delete or Tab. `KeyLabel`\nplaces it beside a shortcut's modifiers, and a menu draws it in its shortcut column.",
+   "api": true,
+   "internal": false,
+   "source": {
+    "file": "library/icons/keys.declare",
+    "line": 0
+   },
+   "parent": null,
+   "seeAlso": [],
+   "extends": "Icon",
+   "subclasses": [],
+   "origin": "library",
+   "attributes": [
+    "KeyIcon.key",
+    "KeyIcon.weight"
+   ],
+   "methods": [
+    "KeyIcon.method.draw"
+   ],
+   "events": [],
+   "example": [],
+   "chain": [
+    "KeyIcon",
+    "Icon",
+    "View",
+    "Node"
+   ],
+   "siblings": [
+    "ChevronIcon",
+    "CheckIcon",
+    "CloseIcon",
+    "MagnifierIcon",
+    "PlusIcon",
+    "MinusIcon",
+    "LightbulbIcon",
+    "SunIcon",
+    "MoonIcon",
+    "AutoIcon",
+    "TextSizeIcon",
+    "LineIcon",
+    "ArrowIcon"
+   ],
+   "reads": {
+    "theme": [],
+    "provided": []
+   }
+  },
+  "KeyLabel.shortcut": {
+   "id": "KeyLabel.shortcut",
+   "name": "shortcut",
+   "kind": "attribute",
+   "doc": "The shortcut, written as a menu's `key` is: `\"Ctrl+Enter\"`, `\"Escape\"`.",
+   "api": true,
+   "internal": false,
+   "source": {
+    "file": "library/icons/keys.declare",
+    "line": 0
+   },
+   "parent": "KeyLabel",
+   "seeAlso": [],
+   "type": "string",
+   "default": "\"\"",
+   "readOnly": false,
+   "inheritedFrom": null
+  },
+  "KeyLabel._label": {
+   "id": "KeyLabel._label",
+   "name": "_label",
+   "kind": "attribute",
+   "doc": "**Internal.** The shortcut as `Keyboard.keyLabel` spells it.",
+   "api": false,
+   "internal": true,
+   "source": {
+    "file": "library/icons/keys.declare",
+    "line": 0
+   },
+   "parent": "KeyLabel",
+   "seeAlso": [],
+   "type": "string",
+   "default": null,
+   "readOnly": false,
+   "inheritedFrom": null
+  },
+  "KeyLabel": {
+   "id": "KeyLabel",
+   "name": "KeyLabel",
+   "kind": "class",
+   "doc": "A keyboard shortcut as the person's keyboard spells it: `⌘K` on a Mac, `Ctrl+K` elsewhere,\nwith Return, Escape, Delete and Tab drawn as icons on a Mac and written as words elsewhere.\n\n```declare\nApp [ width = 200, height = 60,\n    KeyLabel [ x = 20, y = 20, shortcut = \"Ctrl+Enter\" ]\n    ]\n```",
+   "api": true,
+   "internal": false,
+   "source": {
+    "file": "library/icons/keys.declare",
+    "line": 0
+   },
+   "parent": null,
+   "seeAlso": [],
+   "extends": "View",
+   "subclasses": [],
+   "origin": "library",
+   "attributes": [
+    "KeyLabel.shortcut",
+    "KeyLabel._label",
+    "KeyLabel.layout"
+   ],
+   "methods": [],
+   "events": [],
+   "example": [],
+   "chain": [
+    "KeyLabel",
+    "View",
+    "Node"
+   ],
+   "siblings": [
+    "App",
+    "Text",
+    "Image",
+    "Media",
+    "RichText",
+    "Island",
+    "Gauge",
+    "Card",
+    "Divider",
+    "Control",
+    "Field",
+    "ProgressBar",
+    "FocusRing",
+    "Accordion",
+    "Carousel",
+    "PanZoom",
+    "MenuBar",
+    "Spacer",
+    "DataGridHeading",
+    "DataGridCell",
+    "DataGridText",
+    "DataGridEdit",
+    "Icon",
+    "IconHost",
+    "Floating",
+    "OverlayStrata",
+    "Window",
+    "WindowCorner",
+    "Tree",
+    "MonthCalendar",
+    "Disclosure",
+    "StepperButton",
+    "Toolbar",
+    "ToolbarDivider",
+    "Breadcrumb",
+    "Form",
+    "ShortcutsPanel",
+    "ShortcutsPanelRow",
+    "PieceHost",
+    "ThemePiece",
+    "RollingNumber",
+    "RollingDigit",
+    "ZoomedDetail"
+   ],
+   "reads": {
+    "theme": [
+     "colorTextMuted"
     ],
     "provided": []
    }
@@ -43345,6 +43590,7 @@
     "MoonIcon",
     "AutoIcon",
     "TextSizeIcon",
+    "KeyIcon",
     "ArrowIcon"
    ],
    "reads": {
@@ -43904,6 +44150,7 @@
     "MoonIcon",
     "AutoIcon",
     "TextSizeIcon",
+    "KeyIcon",
     "LineIcon"
    ],
    "reads": {
@@ -44999,6 +45246,7 @@
     "DataGridEdit",
     "Icon",
     "IconHost",
+    "KeyLabel",
     "OverlayStrata",
     "Window",
     "WindowCorner",
@@ -45212,6 +45460,7 @@
     "DataGridEdit",
     "Icon",
     "IconHost",
+    "KeyLabel",
     "Floating",
     "Window",
     "WindowCorner",
@@ -47444,6 +47693,7 @@
     "DataGridEdit",
     "Icon",
     "IconHost",
+    "KeyLabel",
     "Floating",
     "OverlayStrata",
     "WindowCorner",
@@ -47635,6 +47885,7 @@
     "DataGridEdit",
     "Icon",
     "IconHost",
+    "KeyLabel",
     "Floating",
     "OverlayStrata",
     "Window",
@@ -48260,6 +48511,7 @@
     "DataGridEdit",
     "Icon",
     "IconHost",
+    "KeyLabel",
     "Floating",
     "OverlayStrata",
     "Window",
@@ -50071,6 +50323,7 @@
     "DataGridEdit",
     "Icon",
     "IconHost",
+    "KeyLabel",
     "Floating",
     "OverlayStrata",
     "Window",
@@ -50251,6 +50504,7 @@
     "DataGridEdit",
     "Icon",
     "IconHost",
+    "KeyLabel",
     "Floating",
     "OverlayStrata",
     "Window",
@@ -50840,6 +51094,7 @@
     "DataGridEdit",
     "Icon",
     "IconHost",
+    "KeyLabel",
     "Floating",
     "OverlayStrata",
     "Window",
@@ -50949,6 +51204,7 @@
     "DataGridEdit",
     "Icon",
     "IconHost",
+    "KeyLabel",
     "Floating",
     "OverlayStrata",
     "Window",
@@ -51342,6 +51598,7 @@
     "DataGridEdit",
     "Icon",
     "IconHost",
+    "KeyLabel",
     "Floating",
     "OverlayStrata",
     "Window",
@@ -51459,6 +51716,7 @@
     "DataGridEdit",
     "Icon",
     "IconHost",
+    "KeyLabel",
     "Floating",
     "OverlayStrata",
     "Window",
@@ -52893,6 +53151,7 @@
     "DataGridEdit",
     "Icon",
     "IconHost",
+    "KeyLabel",
     "Floating",
     "OverlayStrata",
     "Window",
@@ -53034,6 +53293,7 @@
     "DataGridEdit",
     "Icon",
     "IconHost",
+    "KeyLabel",
     "Floating",
     "OverlayStrata",
     "Window",
@@ -53115,6 +53375,7 @@
     "DataGridEdit",
     "Icon",
     "IconHost",
+    "KeyLabel",
     "Floating",
     "OverlayStrata",
     "Window",
@@ -53174,8 +53435,7 @@
    "reads": {
     "theme": [
      "colorText",
-     "colorTextFaint",
-     "colorTextMuted"
+     "colorTextFaint"
     ],
     "provided": []
    }
@@ -63310,6 +63570,7 @@
     "DataGridEdit",
     "Icon",
     "IconHost",
+    "KeyLabel",
     "Floating",
     "OverlayStrata",
     "Window",
@@ -63424,6 +63685,7 @@
     "DataGridEdit",
     "Icon",
     "IconHost",
+    "KeyLabel",
     "Floating",
     "OverlayStrata",
     "Window",
@@ -68486,6 +68748,7 @@
     "DataGridEdit",
     "Icon",
     "IconHost",
+    "KeyLabel",
     "Floating",
     "OverlayStrata",
     "Window",
@@ -68644,6 +68907,7 @@
     "DataGridEdit",
     "Icon",
     "IconHost",
+    "KeyLabel",
     "Floating",
     "OverlayStrata",
     "Window",
@@ -69322,6 +69586,7 @@
     "DataGridEdit",
     "Icon",
     "IconHost",
+    "KeyLabel",
     "Floating",
     "OverlayStrata",
     "Window",
@@ -72384,7 +72649,7 @@
    "internal": false,
    "source": {
     "file": "library/menu.declare",
-    "line": 606
+    "line": 610
    },
    "parent": "Menu",
    "seeAlso": [],
@@ -72406,7 +72671,7 @@
    "internal": false,
    "source": {
     "file": "library/menu.declare",
-    "line": 613
+    "line": 617
    },
    "parent": "Menu",
    "seeAlso": [],
@@ -72428,7 +72693,7 @@
    "internal": false,
    "source": {
     "file": "library/menu.declare",
-    "line": 1021
+    "line": 1025
    },
    "parent": "Menu",
    "seeAlso": [],
@@ -74947,6 +75212,50 @@
    "overrides": {
     "from": "View",
     "was": "true"
+   }
+  },
+  "KeyIcon.weight": {
+   "id": "KeyIcon.weight",
+   "name": "weight",
+   "kind": "attribute",
+   "doc": "A little lighter than the other icons, to sit with the modifiers' characters beside it.",
+   "api": true,
+   "internal": false,
+   "source": {
+    "file": "library/icons/keys.declare",
+    "line": 29
+   },
+   "parent": "KeyIcon",
+   "seeAlso": [],
+   "type": "number",
+   "default": "1.2",
+   "readOnly": false,
+   "inheritedFrom": null,
+   "overrides": {
+    "from": "Icon",
+    "was": "1.6"
+   }
+  },
+  "KeyLabel.layout": {
+   "id": "KeyLabel.layout",
+   "name": "layout",
+   "kind": "attribute",
+   "doc": null,
+   "api": true,
+   "internal": false,
+   "source": {
+    "file": "library/icons/keys.declare",
+    "line": 0
+   },
+   "parent": "KeyLabel",
+   "seeAlso": [],
+   "type": "Layout",
+   "default": "SimpleLayout [ axis = x, align = center ]",
+   "readOnly": false,
+   "inheritedFrom": null,
+   "overrides": {
+    "from": "View",
+    "was": "null"
    }
   },
   "CutIcon.glyph": {
@@ -103218,6 +103527,8 @@
     "TextLargeIcon": "reference/TextLargeIcon",
     "Icon": "reference/Icon",
     "IconHost": "reference/IconHost",
+    "KeyIcon": "reference/KeyIcon",
+    "KeyLabel": "reference/KeyLabel",
     "CutIcon": "reference/CutIcon",
     "CopyIcon": "reference/CopyIcon",
     "PasteIcon": "reference/PasteIcon",

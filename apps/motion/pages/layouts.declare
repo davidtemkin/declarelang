@@ -70,7 +70,7 @@ class InsertRemoveCard extends Specimen [ title = "Rows arrive and leave",
                     accessibilityLabel = { "Remove " + :label },
                     fill = { hovered ? @theme.colorControlHovered : null },
                     press() { classroot.rows.set("/items", classroot.rows.value.items.filter((r) => r.id != :id)) },
-                    TextLabel [ x = center, y = center, textColor = { @theme.inkMuted }, text = "✕" ]
+                    CloseIcon [ x = center, y = center, iconSize = 13, ink = { @theme.inkMuted } ]
                     ]
                 ]
             ]

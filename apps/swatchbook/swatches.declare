@@ -120,12 +120,13 @@ class Chip [ label: string = "",
 class Pill extends Control [ label: string = "",
     picked: boolean = false,
     accessibilityPressed = { picked },
-    height = 20, width = { this.t.width + 22 }, cornerRadius = 10,
+    height = 20, width = { this.t.width + (picked ? 36 : 22) }, cornerRadius = 10,
     fill = { picked ? 0x2E6FE0 : hovered ? 0xDDE7F9 : 0xEEF1F5 },
     press() { picked = !picked },
     t: TextLabel [ x = 11, fontSize = 11.5, fontWeight = medium,
         textColor = { classroot.picked ? 0xFFFFFF : 0x1D3F8F },
-        text = { classroot.picked ? classroot.label + " ✓" : classroot.label } ]
+        text = { classroot.label } ],
+    CheckIcon [ exists = { classroot.picked }, x = { classroot.t.x + classroot.t.width + 3 }, y = center, iconSize = 11, ink = white ]
     ]
 
 

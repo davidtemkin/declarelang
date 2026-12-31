@@ -361,7 +361,7 @@ class BrandShot [ cornerRadius = 16, clip = true, fill = { @theme.stage },
     name:  string = "",
     ready: boolean = false,
     height = { this.width * 1.846 },
-    link = { app.site + "apps/cadence/cadence.declare#" + this.brand },
+    link = { app.site + "apps/cadence/#" + this.brand },
     accessibilityLabel = { "Open " + this.name },
     stroke = { Stroke(1, this.hovered ? @theme.colorAccent : @theme.colorLine) },
     Image [ width = 100%, height = 100%, fit = both, accessibilityHidden = true,
@@ -370,10 +370,10 @@ class BrandShot [ cornerRadius = 16, clip = true, fill = { @theme.stage },
 
 
 class StepKey extends Control [ width = 40, height = 40, cornerRadius = 20,
-    mark: string = "",
+    dir: string = "right",
     fill = { pressed ? @theme.pillPress : hovered ? @theme.pillHover : @theme.colorSurface },
     stroke = { Stroke(1, @theme.colorLine) }, opacity = { disabled ? 0.4 : 1 },
-    Text [ x = center, y = center, fontFamily = { app.uiFace }, fontSize = 22, textColor = { @theme.colorText }, text = { classroot.mark } ]
+    ChevronIcon [ x = center, y = center, iconSize = 18, dir = { classroot.dir }, ink = { @theme.colorText } ]
     ]
 
 
@@ -390,10 +390,10 @@ class BrandRow [ width = 100%,
     top: View [ width = 100%,
         layout: SimpleLayout [ axis = x, spacing = 10, align = center ],
         SectionTitle [ flexes = true, text = "Give it any look you want" ],
-        StepKey [ visible = { !classroot.narrow }, mark = "‹", accessibilityLabel = "Earlier brands", disabled = { classroot.strip.scrollX < 2 },
+        StepKey [ visible = { !classroot.narrow }, dir = "left", accessibilityLabel = "Earlier brands", disabled = { classroot.strip.scrollX < 2 },
             press() { classroot.step(-1) }
             ],
-        StepKey [ visible = { !classroot.narrow }, mark = "›", accessibilityLabel = "More brands",
+        StepKey [ visible = { !classroot.narrow }, dir = "right", accessibilityLabel = "More brands",
             disabled = { classroot.strip.scrollX > classroot.strip.contentWidth - classroot.strip.width - 2 },
             press() { classroot.step(1) }
             ]
@@ -422,8 +422,8 @@ class BrandRow [ width = 100%,
         ],
     View [ width = 100%,
         layout: ResponsiveLayout [ plan = { [({ from: 420, flow: "row", gap: 18, align: "center" }), ({ from: 0, flow: "stack", gap: 14 })] } ],
-        SiteButton [ height = 40, fontSize = 15, label = "Run the fitness tracker →", link = { app.site + "apps/cadence/cadence.declare" } ],
-        SmallLink [ text = "View & edit source", link = { app.site + "apps/cadence/cadence.declare?viewer" } ]
+        SiteButton [ height = 40, fontSize = 15, label = "Run the fitness tracker", iconRight = "OnwardIcon", link = { app.site + "apps/cadence/" } ],
+        SmallLink [ text = "View & edit source", link = { app.site + "apps/cadence/?viewer" } ]
         ]
     ]
 
@@ -526,7 +526,7 @@ action brighten on hover and deepen at the press exactly as every other target
 on this page does.
 */
 
-class SiteButton extends Button [ height = 46, cornerRadius = 9, fontFamily = { app.uiFace },
+class SiteButton extends Button [ height = 46, cornerRadius = 9, fontFamily = { app.uiFace }, iconSize = 15,
     fill = { primary ? (hovered ? @theme.colorAccentHovered : @theme.colorAccent)
                      : (hovered ? @theme.rowHovered         : @theme.colorSurface) },
     State [ applied = { pressed }, fill = { primary ? @theme.colorAccentPressed : @theme.press } ],
@@ -538,6 +538,10 @@ class SiteButton extends Button [ height = 46, cornerRadius = 9, fontFamily = { 
     ink = { primary ? @theme.colorAccentText : @theme.colorText }
     ]
 
+
+// the arrow at the end of a button that goes somewhere
+
+class OnwardIcon extends ArrowIcon [ dir = "right" ]
 
 /*
 ## The site footer
@@ -584,9 +588,9 @@ class Footer [ width = 100%,
         textStyles = { { g: { textColor: @theme.colorAccent } } },
         html = "Built in <span class='g'>Declare</span>" ],
     FootSep [ ],
-    FootLink [ link = { app.site + "apps/homepage/homepage.declare?viewer" }, text = "View Source" ],
+    FootLink [ link = { app.site + "apps/homepage/?viewer" }, text = "View Source" ],
     FootSep [ ],
-    FootLink [ link = { app.site + "apps/docs/docs.declare" }, text = "Docs" ],
+    FootLink [ link = { app.site + "apps/docs/" }, text = "Docs" ],
     FootSep [ ],
     FootLink [ link = "#language", text = "The language" ],
     FootSep [ ],
@@ -713,7 +717,7 @@ class DocView [ width = { app.width }, fill = { @theme.colorBackground },
     // `type:Color`, `View.width`): the docs app's own address for it
 
     inDocs(id: string) -> string {
-        return app.site + "apps/docs/docs.declare#" + (id.includes(":") ? id.replace(":", "/") : "reference/" + id.replace(/\.(method\.|event\.)?/, "@"))
+        return app.site + "apps/docs/#" + (id.includes(":") ? id.replace(":", "/") : "reference/" + id.replace(/\.(method\.|event\.)?/, "@"))
         },
     eyebrow: string = "",
     waiting: string = "",
@@ -982,21 +986,21 @@ App [ tagline: string = "a UI language for you and your AI",
 
     navItems: array = { [
         ({ label: "Apps", link: "", children: [
-            ({ label: "Calendar", link: app.site + "apps/calendar/calendar.declare", children: [] }),
-            ({ label: "Desktop", link: app.site + "apps/desktop/desktop.declare", children: [] }),
-            ({ label: "Brand Playground", link: app.site + "apps/cadence/cadence.declare", children: [] }),
-            ({ label: "Issue Tracker", link: app.site + "apps/tracker/tracker.declare", children: [] }),
-            ({ label: "Market Map", link: app.site + "apps/marketmap/marketmap.declare", children: [] }),
-            ({ label: "Asteroids", link: app.site + "apps/games/asteroids/asteroids.declare", children: [] }),
+            ({ label: "Calendar", link: app.site + "apps/calendar/", children: [] }),
+            ({ label: "Desktop", link: app.site + "apps/desktop/", children: [] }),
+            ({ label: "Brand Playground", link: app.site + "apps/cadence/", children: [] }),
+            ({ label: "Issue Tracker", link: app.site + "apps/tracker/", children: [] }),
+            ({ label: "Market Map", link: app.site + "apps/marketmap/", children: [] }),
+            ({ label: "Asteroids", link: app.site + "apps/games/asteroids/", children: [] }),
 
             // the galleries: every control, every kind of motion — a rule sets them apart
 
-            ({ label: "Controls Gallery", link: app.site + "apps/sampler/sampler.declare", ruled: true, children: [] }),
-            ({ label: "Animation Gallery", link: app.site + "apps/motion/motion.declare", children: [] }),
+            ({ label: "Controls Gallery", link: app.site + "apps/sampler/", ruled: true, children: [] }),
+            ({ label: "Animation Gallery", link: app.site + "apps/motion/", children: [] }),
             ] }),
         ({ label: "Learn", link: "", children: [
-            ({ label: "Declare in 10 minutes", link: app.site + "apps/model-tour/model-tour.declare", children: [] }),
-            ({ label: "Docs", link: app.site + "apps/docs/docs.declare", children: [] }),
+            ({ label: "Declare in 10 minutes", link: app.site + "apps/model-tour/", children: [] }),
+            ({ label: "Docs", link: app.site + "apps/docs/", children: [] }),
             ({ label: "The language, in one file", link: "#language", children: [] }),
             ({ label: "How it works", link: "#architecture", children: [] }),
             ] }),
@@ -1164,8 +1168,8 @@ App [ tagline: string = "a UI language for you and your AI",
 
                 learn: View [ width = 100%,
                     layout: ResponsiveLayout [ plan = { [({ from: 600, flow: "row", gap: 28, align: "center" }), ({ from: 0, flow: "stack", gap: 14 })] } ],
-                    SiteButton [ height = 40, fontSize = 15, primary = true, label = "Declare in 10 minutes →",
-                        link = { app.site + "apps/model-tour/model-tour.declare" } ],
+                    SiteButton [ height = 40, fontSize = 15, primary = true, label = "Declare in 10 minutes", iconRight = "OnwardIcon",
+                        link = { app.site + "apps/model-tour/" } ],
                     AskLink [ press() { app.askPanel.openFor(this) }
                         ]
                     ]
@@ -1217,7 +1221,7 @@ App [ tagline: string = "a UI language for you and your AI",
                         // climbing three parents to find it
 
                         head: CardHead [ title = "Declare Calendar",
-                            url = { app.site + "apps/calendar/calendar.declare" },
+                            url = { app.site + "apps/calendar/" },
                             hot = { parent.parent.hot } ],
 
                         // what the clip beside it shows, and what it commits: the doubt
@@ -1253,14 +1257,14 @@ App [ tagline: string = "a UI language for you and your AI",
                             // here, so it reads as the button it is rather than
                             // as another quiet surface.
 
-                            SiteButton [ height = 40, fontSize = 15, primary = true, label = "Run Declare Calendar →",
-                                link = { app.site + "apps/calendar/calendar.declare" } ],
+                            SiteButton [ height = 40, fontSize = 15, primary = true, label = "Run Declare Calendar", iconRight = "OnwardIcon",
+                                link = { app.site + "apps/calendar/" } ],
 
                             // the quieter way in, centered on the button while
                             // the two share a row (the row tier's align)
 
                             SmallLink [ text = "View & edit source",
-                                link = { app.site + "apps/calendar/calendar.declare?viewer" } ]
+                                link = { app.site + "apps/calendar/?viewer" } ]
                             ]
                         ],
 
@@ -1269,7 +1273,7 @@ App [ tagline: string = "a UI language for you and your AI",
                     // apps band, whose opacity is that reveal — so a visitor who
                     // never scrolls here never decodes a frame.
 
-                    plate: Shot [ src = "shots/calendar-dark.webp", link = { app.site + "apps/calendar/calendar.declare" },
+                    plate: Shot [ src = "shots/calendar-dark.webp", link = { app.site + "apps/calendar/" },
                         accessibilityLabel = "Open Declare Calendar",
 
                         // Its last frame IS its first, so the loop has no seam to
@@ -1291,16 +1295,16 @@ App [ tagline: string = "a UI language for you and your AI",
 
                     dsk: AppCard [ title = "Declare Desktop",
                         shot   = "shots/desktop-dark.webp",
-                        url = { app.site + "apps/desktop/desktop.declare" },
-                        srcUrl = { app.site + "apps/desktop/desktop.declare?viewer" },
+                        url = { app.site + "apps/desktop/" },
+                        srcUrl = { app.site + "apps/desktop/?viewer" },
                         blurb = "Windows that drag, resize and minimize into live thumbnails, a magnifying dock, and apps running inside its windows, all in one program.",
                         figures = { hpLines(app.stats.value?.desktop?.total, app.stats.value?.desktop?.code, app.stats.value?.desktop?.comment)
                               + hpWire(app.stats.value?.desktop?.wireGzip) } ],
 
                     trk: AppCard [ title = "Declare Tracker",
                         shot   = "shots/tracker-dark.webp",
-                        url = { app.site + "apps/tracker/tracker.declare" },
-                        srcUrl = { app.site + "apps/tracker/tracker.declare?viewer" },
+                        url = { app.site + "apps/tracker/" },
+                        srcUrl = { app.site + "apps/tracker/?viewer" },
                         blurb = "1,000,000 issues · search as you type · edit in place, with undo · virtualization built in",
 
                         // the wire figure is the production BUILD — app, runtime and
@@ -1321,12 +1325,12 @@ App [ tagline: string = "a UI language for you and your AI",
                     layout: WrappingLayout [ spacing = 22, rowSpacing = 10 ],
                     Text [ fontFamily = { app.uiFace }, fontSize = 14, fontWeight = medium, wrap = false,
                         textColor = { @theme.colorTextMuted }, text = "And more:" ],
-                    SmallLink [ text = "Market Map", link = { app.site + "apps/marketmap/marketmap.declare" } ],
-                    SmallLink [ text = "Asteroids", link = { app.site + "apps/games/asteroids/asteroids.declare" } ],
-                    SmallLink [ text = "To-do", link = { app.site + "apps/todo/todo.declare" } ],
-                    SmallLink [ text = "Birds", link = { app.site + "apps/birds/birds.declare" } ],
-                    SmallLink [ text = "Controls Gallery", link = { app.site + "apps/sampler/sampler.declare" } ],
-                    SmallLink [ text = "Animation Gallery", link = { app.site + "apps/motion/motion.declare" } ]
+                    SmallLink [ text = "Market Map", link = { app.site + "apps/marketmap/" } ],
+                    SmallLink [ text = "Asteroids", link = { app.site + "apps/games/asteroids/" } ],
+                    SmallLink [ text = "To-do", link = { app.site + "apps/todo/" } ],
+                    SmallLink [ text = "Birds", link = { app.site + "apps/birds/" } ],
+                    SmallLink [ text = "Controls Gallery", link = { app.site + "apps/sampler/" } ],
+                    SmallLink [ text = "Animation Gallery", link = { app.site + "apps/motion/" } ]
                     ]
                 ],
 
@@ -1427,7 +1431,7 @@ App [ tagline: string = "a UI language for you and your AI",
                     View [ width = 100%,
                         layout: SimpleLayout [ axis = y, spacing = 18 ],
                         BannerLead [ size = 17, measure = 620, text = "For real development, set Declare up on your computer." ],
-                        SiteButton [ width = 260, x = center, label = "Get started →", link = "#getstarted" ]
+                        SiteButton [ width = 260, x = center, label = "Get started", iconRight = "OnwardIcon", link = "#getstarted" ]
                         ],
                     footer: Footer [ ]
                     ]

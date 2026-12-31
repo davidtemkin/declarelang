@@ -127,6 +127,8 @@ const KEY_NAMES: Record<string, string> = {
   ArrowLeft: "←", ArrowRight: "→", ArrowUp: "↑", ArrowDown: "↓", Enter: "↩", Escape: "⎋", Esc: "⎋",
   Backspace: "⌫", Delete: "⌦", Tab: "⇥", " ": "Space",
 };
+/** The same keys off the Mac, where a keyboard and its menus write them out. */
+const KEY_WORDS: Record<string, string> = { "↩": "Enter", "⎋": "Esc", "⌫": "Backspace", "⌦": "Del", "⇥": "Tab" };
 const IS_MAC = typeof navigator === "undefined" || /Mac|iPhone|iPad/.test(navigator.platform ?? "");
 export const KEYS_ON_MAC = IS_MAC;
 
@@ -170,7 +172,7 @@ export function keyLabel(spec: string): string {
     if (rest.includes(g)) { if (!words.includes(w)) words.push(w); rest = rest.split(g).join(""); }
   }
   const order = ["Ctrl", "Alt", "Shift"];
-  return [...order.filter((w) => words.includes(w)), rest].join("+");
+  return [...order.filter((w) => words.includes(w)), KEY_WORDS[rest] ?? rest].join("+");
 }
 
 /** The same press spelled from its physical key (`code`): KeyS → S, Digit1 → 1.

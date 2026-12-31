@@ -183,7 +183,7 @@ class LightboxCard extends Specimen [ title = "A lightbox",
         close: Control [ x = { parent.width - 44 }, y = 12, width = 32, height = 32, cornerRadius = 16,
             fill = #FFFFFF33, opacity = { parent.t }, accessibilityLabel = "Close",
             press() { box.zoomTo = 1; classroot.open = false },     // back at its size, for the next picture
-            Text [ x = center, y = center, fontSize = 15, fontWeight = semibold, textColor = white, text = "✕" ]
+            CloseIcon [ x = center, y = center, iconSize = 15, ink = white ]
             ],
         onDoubleClick() {
             zoomTo = zoomed ? 1 : 2.4

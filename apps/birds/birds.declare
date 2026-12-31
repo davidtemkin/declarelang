@@ -123,8 +123,8 @@ class Section [ width = 100%,
 // ── one line of the quiz recap: the mark, the bird (a link), your call ───────
 
 class Recap [ width = 100%, height = 26,
-    mark: Text [ x = 0, y = center, fontSize = 14, textColor = { :ok ? @theme.colorSuccess : @theme.colorError },
-        text = { :ok ? "✓" : "✗" } ],
+    mark: IconHost [ x = 0, y = center, iconSize = 14, ink = { :ok ? @theme.colorSuccess : @theme.colorError },
+        kind = { :ok ? "CheckIcon" : "CloseIcon" } ],
 
     // the name stops before what you said, which keeps its column at 300 where
     // there is room and comes in from the edge where there is not
@@ -142,8 +142,12 @@ class Recap [ width = 100%, height = 26,
 
 class BookButton extends Control [ height = 44, cornerRadius = 8, fill = { @theme.colorAccent }, fontSize = 16,
     label: string = "",
-    t: Text [ y = center, width = 100%, textAlign = center,
-        textColor = { @theme.colorBackground }, text = { classroot.label } ]
+    onward: boolean = false,                    // it goes on to a next page: an arrow after the label
+    View [ x = center, y = center,
+        layout: SimpleLayout [ axis = x, spacing = 6, align = center ],
+        t: Text [ textColor = { @theme.colorBackground }, text = { classroot.label } ],
+        ArrowIcon [ exists = { classroot.onward }, dir = "right", iconSize = 14, ink = { @theme.colorBackground } ]
+        ]
     ]
 
 
@@ -404,7 +408,7 @@ App [ width = { app.hostWidth > 0 ? app.hostWidth : 1200 }, theme = { look }, fi
                         textColor = { app.picked == app.answer ? @theme.colorSuccess : @theme.colorError },
                         text = { app.picked == app.answer ? "Yes — the " + app.nameOf(app.answer) + "." : "No — that's the " + app.nameOf(app.answer) + "." } ],
                     onward: BookButton [ x = end, width = 130, height = 40, fontSize = 14,
-                        label = { app.shown + 1 >= app.seeds.length ? "The tally →" : "Next plate →" },
+                        label = { app.shown + 1 >= app.seeds.length ? "The tally" : "Next plate" }, onward = true,
                         press() { app.advance() }
                         ]
                     ]

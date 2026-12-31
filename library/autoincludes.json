@@ -95,6 +95,8 @@
   "TextLargeIcon": "icons/textsize.declare",
   "Icon": "icons/icon.declare",
   "IconHost": "icons/icon.declare",
+  "KeyIcon": "icons/keys.declare",
+  "KeyLabel": "icons/keys.declare",
   "CutIcon": "icons/everyday.declare",
   "CopyIcon": "icons/everyday.declare",
   "PasteIcon": "icons/everyday.declare",

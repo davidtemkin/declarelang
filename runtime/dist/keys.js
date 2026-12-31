@@ -29,6 +29,8 @@ const KEY_NAMES = {
     ArrowLeft: "←", ArrowRight: "→", ArrowUp: "↑", ArrowDown: "↓", Enter: "↩", Escape: "⎋", Esc: "⎋",
     Backspace: "⌫", Delete: "⌦", Tab: "⇥", " ": "Space",
 };
+/** The same keys off the Mac, where a keyboard and its menus write them out. */
+const KEY_WORDS = { "↩": "Enter", "⎋": "Esc", "⌫": "Backspace", "⌦": "Del", "⇥": "Tab" };
 const IS_MAC = typeof navigator === "undefined" || /Mac|iPhone|iPad/.test(navigator.platform ?? "");
 export const KEYS_ON_MAC = IS_MAC;
 /** A key event as a shortcut's spelling: modifiers in display order, then the
@@ -82,7 +84,7 @@ export function keyLabel(spec) {
         }
     }
     const order = ["Ctrl", "Alt", "Shift"];
-    return [...order.filter((w) => words.includes(w)), rest].join("+");
+    return [...order.filter((w) => words.includes(w)), KEY_WORDS[rest] ?? rest].join("+");
 }
 /** The same press spelled from its physical key (`code`): KeyS → S, Digit1 → 1.
  *  A letter or digit on a non-Latin layout, or under ⌥ on a Mac (⌥A types å),

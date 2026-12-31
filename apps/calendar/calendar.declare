@@ -960,7 +960,7 @@ App [ minWidth = 360, minHeight = 420, appName = "Declare Calendar",
             // the word "Declare" is the way home: an address is relative to this
             // program, and the homepage sits beside it
 
-            Control [ press() { app.openURL("../homepage/homepage.declare") },
+            Control [ press() { app.openURL("../homepage/") },
                 accessibilityRole = link,
                 Text [ fontSize = 18, fontWeight = semibold, letterSpacing = { -0.02 * fontSize }, wrap = false, textColor = { @theme.colorAccent }, text = "Declare" ]
                 ],

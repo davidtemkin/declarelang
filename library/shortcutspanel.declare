@@ -44,7 +44,7 @@ The theme's `surface`.
 **Internal.** Hears ⌘ held alone, and let go.
 */
 
-include [ "spacer.declare" ]
+include [ "spacer.declare", "icons/keys.declare" ]
 
 class ShortcutsPanel [ x = center, y = center, width = 340, ignoreLayout = true,
     active: boolean = true,
@@ -56,7 +56,7 @@ class ShortcutsPanel [ x = center, y = center, width = 340, ignoreLayout = true,
         const out: object[] = []
         for (const g of groups) {
             out.push(({ kind: "head", text: g == "" ? "Shortcuts" : g }))
-            for (const r of list) if ("" + (r.group ?? "") == g) out.push(({ kind: "line", label: r.label, key: r.keyLabel ?? r.key, enabled: r.enabled }))
+            for (const r of list) if ("" + (r.group ?? "") == g) out.push(({ kind: "line", label: r.label, key: r.key, enabled: r.enabled }))
             }
         return out
         },
@@ -97,7 +97,7 @@ class ShortcutsPanelLine extends ShortcutsPanelRow [ height = 24,
     Text [ y = center, shrinks = true, maxLines = 1, fontSize = 13, text = { "" + :label },
         textColor = { :enabled == false ? @theme.colorTextFaint : @theme.colorText } ],
     Spacer [ ],
-    Text [ y = center, fontSize = 13, text = { "" + :key }, textColor = { @theme.colorTextMuted } ]
+    KeyLabel [ y = center, shortcut = { "" + :key } ]
     ]
 
 

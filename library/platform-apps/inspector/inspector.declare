@@ -31,14 +31,19 @@ class Code extends Text [ fontSize = 11.5, fontFamily = ["ui-monospace", "monosp
 
 // ── a toolbar button ─────────────────────────────────────────────────────────
 
+use [ PlayIcon, PauseIcon ]
+
 class Tool [ height = 22, cornerRadius = 6,
     glyph: string = "",
+    icon: string = "",                          // drawn before the word
     on: boolean = false,
-    width = { this.g.width + 16 },
+    ink: Color = { classroot.on ? app.c.onAccent : (classroot.hovered ? app.c.text : app.c.muted) },
+    width = { this.g.x + this.g.width + 8 },
     stroke = { Stroke(1, classroot.on ? app.c.accent : app.c.line) },
     fill = { classroot.on ? app.c.accent : (classroot.hovered ? app.c.hover : null) },
-    g: TextLabel [ x = 8, fontSize = 11.5, fontFamily = ["ui-monospace", "monospace"], wrap = false,
-        textColor = { classroot.on ? app.c.onAccent : (classroot.hovered ? app.c.text : app.c.muted) },
+    IconHost [ x = 8, y = center, iconSize = 11, kind = { classroot.icon }, ink = { classroot.ink } ],
+    g: TextLabel [ x = { classroot.icon == "" ? 8 : 23 }, fontSize = 11.5, fontFamily = ["ui-monospace", "monospace"], wrap = false,
+        textColor = { classroot.ink },
         text = { classroot.glyph } ]
     ]
 
@@ -86,8 +91,7 @@ class Dot [ width = 11, height = 11, cornerRadius = 6,
     fill = #FF5F57,
     stroke = { Stroke(0.5, 0xD1443B) },
     onClick() { app.shown = false },
-    mark: Text [ visible = { classroot.hovered }, x = center, y = center, fontSize = 9,
-        fontWeight = bold, textColor = 0x7B1006, text = "×" ]
+    mark: CloseIcon [ visible = { classroot.hovered }, x = center, y = center, iconSize = 9, ink = 0x7B1006 ]
     ]
 
 
@@ -556,7 +560,7 @@ App [ fill = null,   // (it stands over the page: no background of its own, the 
                 // freeze stops its animation where it stands so a spring can be
                 // read mid-flight, and step advances exactly one frame.
 
-                Tool [ glyph = { app.frozen ? "▶ resume" : "⏸ freeze" }, on = { app.frozen },
+                Tool [ icon = { app.frozen ? "PlayIcon" : "PauseIcon" }, glyph = { app.frozen ? "resume" : "freeze" }, on = { app.frozen },
                     tooltipLabel = "Freeze the app's animation where it stands, so a spring can be read mid-flight",
                     onClick() { app.freezeToggle() }
                     ],
@@ -721,7 +725,9 @@ App [ fill = null,   // (it stands over the page: no background of its own, the 
                                 vl: Text [ x = 0, y = center,
                                     fontSize = 11.5, wrap = false, fontFamily = ["ui-monospace", "monospace"],
                                     textColor = { app.valueTone(:kind, "" + :text) },
-                                    text = { "" + :text + (:kind == "view" ? " ›" : "") } ]
+                                    text = { "" + :text } ],
+                                ChevronIcon [ exists = { :kind == "view" }, x = { parent.vl.width + 3 }, y = center, iconSize = 10, dir = "right",
+                                    ink = { app.valueTone(:kind, "" + :text) } ]
                                 ],
                             mark: Text [ x = { parent.width - this.width - 12 }, y = center,
                                 fontSize = 9.5, wrap = false, fontFamily = ["ui-monospace", "monospace"],

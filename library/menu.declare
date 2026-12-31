@@ -475,7 +475,7 @@ than the theme's `compactWidth`, as on a phone.
 that goes back.
 */
 
-include [ "control.declare", "piece.declare" ]
+include [ "control.declare", "piece.declare", "icons/keys.declare" ]
 
 include [ "floating.declare" ]
 
@@ -557,7 +557,7 @@ class Menu extends Floating [
     // inherited face, so the measurement and the run cannot disagree.
 
     _widestLabel: number = { Math.max(0, ...(this._rows || []).map((r) =>
-        r.label == null ? 0 : measureText("" + r.label, providedTextStyle(({ fontSize: @theme.menuFontSize }))).width)) },
+        r.label == null ? 0 : measureText("" + r.label, providedTextStyle(({ fontSize: @theme.menuFontSize }))).width + (r.back ? @theme.menuArrowSize : 0))) },
     widestKey:   number = { !showKeys ? 0 : (@theme.menuKeyAlign == "columns") ? _columnKeys : Math.max(0, ...(this._rows || []).map((r) =>
         r.key == null ? 0 : this._keyWidth(Keyboard.keyLabel("" + r.key)))) },
 
@@ -567,7 +567,11 @@ class Menu extends Floating [
     _widestKeyCap: number = { !showKeys ? 0 : Math.max(0, ...(this._rows || []).map((r) => r.key == null ? 0 : this._keyWidth(this._keyParts("" + r.key)[1]))) },
     _columnKeys:   number = { _widestKeyCap > 0 ? _widestMods + 3 + _widestKeyCap : 0 },
     _widestMods:   number = { !showKeys ? 0 : Math.max(0, ...(this._rows || []).map((r) => r.key == null ? 0 : this._keyWidth(this._keyParts("" + r.key)[0]))) },
-    _keyWidth(s: string) -> number { return measureText(s, providedTextStyle(({ fontSize: @theme.menuKeyFontSize }))).width },
+    _keyWidth(s: string) -> number {
+        const drawn = drawnKey(s)
+        return measureText(s.slice(0, s.length - drawn.length), providedTextStyle(({ fontSize: @theme.menuKeyFontSize }))).width
+            + (drawn == "" ? 0 : @theme.menuKeyFontSize)
+        },
 
     // …or (`menuWidthStyle`, the classic Mac's) the widest single item: its label, and its own
     // key if it has one, so a long label with no key does not also make room for another's key
@@ -575,7 +579,7 @@ class Menu extends Floating [
     _widestItem: number = { Math.max(0, ...(this._rows || []).map((r) => r.label == null ? 0
         : measureText("" + r.label, providedTextStyle(({ fontSize: @theme.menuFontSize }))).width
           + (showKeys && r.key != null
-              ? @theme.menuKeyGap + measureText(Keyboard.keyLabel("" + r.key), providedTextStyle(({ fontSize: @theme.menuKeyFontSize }))).width + @theme.menuKeyEndInset
+              ? @theme.menuKeyGap + this._keyWidth(Keyboard.keyLabel("" + r.key)) + @theme.menuKeyEndInset
               : r.submenu != null ? 34 : @theme.menuEndInset))) },
 
     // The shortcut column: shown where a person has the keys. Not on touch — no phone has them —
@@ -590,7 +594,7 @@ class Menu extends Floating [
     inPlace: boolean = { app.width < @theme.compactWidth },
     _trail: array = [],
     _rows: array = { _trail.length > 0 ? [({ back: true, label: _trail[_trail.length - 1].label }), ..._trail[_trail.length - 1].items] : (items || []) },
-    hasSubs:     boolean = { (this.items || []).some((r) => r.submenu != null) },
+    hasSubs:     boolean = { this._rows.some((r) => r.submenu != null) },
 
     // A `kind:` row carries its own content and so has no label to measure — the
     // runs above see an empty string for it. Such a row states the room it needs
@@ -598,7 +602,7 @@ class Menu extends Floating [
     // placeholder is not a label), and the panel is at least that wide. Read off
     // the items (data), not the built rows, so it stays a plain fold.
 
-    widestCustom: number = { Math.max(0, ...(this.items || []).map((r) => r.minWidth || 0)) },
+    widestCustom: number = { Math.max(0, ...this._rows.map((r) => r.minWidth || 0)) },
 
     // The floor: a menu narrower than this reads as a mistake rather
     // than as a tight fit.
@@ -634,8 +638,8 @@ class Menu extends Floating [
     // so matching the minimum would land every row at that tight extreme at
     // once, which reads as crowding.
 
-    hasIcons:  boolean = { @theme.menuIconStyle == "drawn" && (this.items || []).some((r) => r.icon != null) },
-    hasChecks: boolean = { (this.items || []).some((r) => r.checked != null) },
+    hasIcons:  boolean = { @theme.menuIconStyle == "drawn" && this._rows.some((r) => r.icon != null) },
+    hasChecks: boolean = { this._rows.some((r) => r.checked != null) },
 
     // a check column: the theme's mark, its place and the gap to the text; the text clears it
 
@@ -1067,7 +1071,7 @@ class Menu extends Floating [
     // the menu is shown and while it goes: a closed menu builds nothing,
     // however long its list and however often the data under it changes.
 
-    _data: Dataset [ contents = { { rows: classroot.visible || classroot.exiting ? (classroot.items || []) : [] } } ],
+    _data: Dataset [ contents = { { rows: classroot.visible || classroot.exiting ? classroot._rows : [] } } ],
 
     // the panel
 
@@ -1261,10 +1265,16 @@ class Menu extends Floating [
                 // the label and its key on a whole pixel, so a bitmap face draws where its system drew it
 
                 _lbl: TextLabel [ fontSize = { @theme.menuFontSize }, visible = { !parent.divider && !parent.header && parent.custom == "" },
-                    x = { classroot._textEdge },
+                    x = { classroot._textEdge + (parent.back ? @theme.menuArrowSize : 0) },
                     y = { Math.floor((parent.height - this.height) / 2) + @theme.menuTextInsetY },
                     textColor = { parent._lit ? ((@theme.menuHighlightTextColor)) : parent.destructive ? @theme.colorError : parent._restInk },
-                    text = { (parent.back ? "‹ " : "") + (:label || "") } ],
+                    text = { :label || "" } ],
+
+                // the row that goes back leads with the chevron the row it came from ends in
+
+                _backMark: ChevronIcon [ exists = { parent.back }, dir = "left", iconSize = { @theme.menuArrowSize },
+                    x = { classroot._textEdge - 3 }, y = center,
+                    ink = { parent._lit ? ((@theme.menuHighlightTextColor)) : parent._restInk } ],
 
                 // a section's title (`{ header: "Apps" }`): a caption over the rows it heads, not an item
 
@@ -1278,14 +1288,23 @@ class Menu extends Floating [
 
                 _keyColumn() -> number { return this.width - @theme.menuKeyEndInset - ((@theme.menuKeyAlign == "columns") ? classroot._widestKeyCap : 0) },
                 _key: TextLabel [ fontSize = { @theme.menuKeyFontSize }, y = { Math.floor((parent.height - this.height) / 2) + @theme.menuTextInsetY },
-                    x = { (@theme.menuKeyAlign == "columns") ? parent._keyColumn() - 3 - this.width : parent.width - (@theme.menuKeyAlign == "start" ? classroot.widestKey : this.width) - @theme.menuKeyEndInset },
+                    x = { (@theme.menuKeyAlign == "columns") ? parent._keyColumn() - 3 - this.width : parent.width - (@theme.menuKeyAlign == "start" ? classroot.widestKey : this.width + parent._drawnWidth) - @theme.menuKeyEndInset },
                     visible = { !parent.divider && !parent.sub && :key != null && classroot.showKeys },
                     textColor = { parent._lit ? ((@theme.menuHighlightTextColor)) : @theme.colorTextMuted },
-                    text = { :key ? ((@theme.menuKeyAlign == "columns") ? menuKeyParts(Keyboard.keyLabel("" + :key))[0] : Keyboard.keyLabel("" + :key)) : "" } ],
+                    text = { :key ? ((@theme.menuKeyAlign == "columns") ? classroot._keyParts("" + :key)[0] : parent._typed(Keyboard.keyLabel("" + :key))) : "" } ],
                 _keyCap: TextLabel [ fontSize = { @theme.menuKeyFontSize }, y = { Math.floor((parent.height - this.height) / 2) + @theme.menuTextInsetY },
                     x = { parent._keyColumn() + Math.round((classroot._widestKeyCap - this.width) / 2) }, visible = { (@theme.menuKeyAlign == "columns") && !parent.divider && !parent.sub && :key != null && classroot.showKeys },
                     textColor = { parent._lit ? ((@theme.menuHighlightTextColor)) : @theme.colorTextMuted },
-                    text = { :key ? menuKeyParts(Keyboard.keyLabel("" + :key))[1] : "" } ],
+                    text = { :key ? parent._typed(classroot._keyParts("" + :key)[1]) : "" } ],
+
+                // Return, Escape, Delete and Tab are drawn, where the key's character would stand
+
+                _drawnKey: string = { !this.divider && !this.sub && :key != null && classroot.showKeys ? drawnKey(Keyboard.keyLabel("" + :key)) : "" },
+                _drawnWidth: number = { this._drawnKey == "" ? 0 : @theme.menuKeyFontSize },
+                _drawnX: number = { (@theme.menuKeyAlign == "columns") ? this._keyColumn() + Math.round((classroot._widestKeyCap - this._drawnWidth) / 2) : this._key.x + this._key.width },
+                _typed(label: string) -> string { return label.slice(0, label.length - drawnKey(label).length) },
+                _keyIcon: KeyIcon [ exists = { parent._drawnKey != "" }, key = { parent._drawnKey }, iconSize = { @theme.menuKeyFontSize }, y = center,
+                    x = { parent._drawnX }, ink = { parent._lit ? ((@theme.menuHighlightTextColor)) : @theme.colorTextMuted } ],
 
                 // The cascade arrow, from the shared set — a chevron turned
                 // right, so it agrees with every other disclosure mark in the

@@ -681,7 +681,7 @@ App [ appName = "Sampler", fill = { @theme.colorBackground }, textColor = { @the
 
             Text [ fontSize = { app.bitmap ? 24 : 18 }, fontWeight = semibold, letterSpacing = { app.bitmap ? 0 : -0.02 * fontSize }, wrap = false,
                 textColor = { @theme.colorAccent }, text = "Declare",
-                onClick() { app.openURL("../homepage/homepage.declare") }
+                onClick() { app.openURL("../homepage/") }
                 ],
 
             // on a narrow bar the app name hides first, leaving "Declare"

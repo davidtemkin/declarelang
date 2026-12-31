@@ -369,7 +369,7 @@ App [ appName = "Cadence", scrolls = none, minWidth = 320,
                     value = { app.night ? "dark" : "light" },
                     commit(v: string) { app.night = v == "dark" }
                     ],
-                Button [ width = 36, height = 36, padH = 0, label = "✕", accessibilityLabel = "Close",
+                Button [ width = 36, height = 36, padH = 0, iconLeft = "CloseIcon", accessibilityLabel = "Close",
                     onClick() { app.brandsOpen = false }
                     ]
                 ],
@@ -397,7 +397,7 @@ App [ appName = "Cadence", scrolls = none, minWidth = 320,
                 ],
             foot: View [ width = 100%, height = 32,
                 source: Text [ y = center, fontSize = 14, fontWeight = medium, wrap = false, textColor = { @theme.colorText },
-                    link = "cadence.declare?viewer=reader", text = "View Declare source →" ]
+                    link = "./?viewer=reader", text = "View Declare source →" ]
                 ]
             ]
         ],

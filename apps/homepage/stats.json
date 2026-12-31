@@ -1,18 +1,18 @@
 {
   "homepage": {
-    "total": 1571,
-    "code": 711,
-    "comment": 517,
-    "blank": 343,
-    "wireGzip": 337040,
-    "programGzip": 40222
+    "total": 1575,
+    "code": 712,
+    "comment": 518,
+    "blank": 345,
+    "wireGzip": 337879,
+    "programGzip": 40593
   },
   "calendar": {
     "total": 1026,
     "code": 593,
     "comment": 238,
     "blank": 195,
-    "wireGzip": 233367,
+    "wireGzip": 233432,
     "programGzip": 16914
   },
   "tracker": {
@@ -20,24 +20,24 @@
     "code": 1020,
     "comment": 265,
     "blank": 286,
-    "wireGzip": 256787,
-    "programGzip": 24780
+    "wireGzip": 257559,
+    "programGzip": 25057
   },
   "desktop": {
     "total": 3300,
     "code": 1838,
     "comment": 909,
     "blank": 553,
-    "wireGzip": 341091,
-    "programGzip": 29137
+    "wireGzip": 341951,
+    "programGzip": 29443
   },
   "todo": {
     "total": 1061,
     "code": 657,
     "comment": 229,
     "blank": 175,
-    "wireGzip": 255656,
-    "programGzip": 26718,
+    "wireGzip": 256460,
+    "programGzip": 27016,
     "codeWithParts": 849
   },
   "calendarParts": {
@@ -47,7 +47,7 @@
       "core": 69.2,
       "view": 9.1,
       "backend": 22.1,
-      "input": 27.9,
+      "input": 28,
       "draw": 17.7,
       "anim": 7,
       "text": 7.5,
@@ -79,7 +79,7 @@
       "core": 69.2,
       "view": 9.1,
       "backend": 9.5,
-      "input": 27.9,
+      "input": 28,
       "draw": 17.7,
       "anim": 7,
       "text": 7.5,
@@ -90,11 +90,11 @@
       "ker": 0
     },
     "totals": {
-      "calDom": 227.9,
+      "calDom": 228,
       "calCanvas": 253,
-      "calMac": 195.6
+      "calMac": 195.7
     },
-    "runtimeKB": 178.4,
+    "runtimeKB": 178.5,
     "kernelWasmGzipKB": 13.8,
     "kernelWasmRawKB": 34,
     "kernelLoaderKB": 2.9,

@@ -1,0 +1,96 @@
+/*
+# KeyIcon
+
+A key drawn as the Mac draws it: Return, Escape, Delete, forward Delete or Tab. `KeyLabel`
+places it beside a shortcut's modifiers, and a menu draws it in its shortcut column.
+
+## key
+Which key, by the character that stands for it: `↩`, `⎋`, `⌫`, `⌦` or `⇥`.
+
+## weight
+A little lighter than the other icons, to sit with the modifiers' characters beside it.
+
+## draw()
+Renders the key.
+*/
+
+include [ "icon.declare", "../textlabel.declare" ]
+
+script {
+    // the drawn key a shortcut's label ends in (`⌘↩` ends in `↩`), or "" when it ends in text
+    function drawnKey(label: string): string {
+        const last = label.slice(-1)
+        return last != "" && "↩⎋⌫⌦⇥".includes(last) ? last : ""
+        }
+    }
+
+class KeyIcon extends Icon [
+    key: string = "↩",
+    weight = 1.2,
+    draw(d: DrawContext) {
+        d.scale(unit, unit)
+        d.strokeStyle = ink
+        d.lineWidth = weight / unit
+        d.lineCap = "round"
+        d.lineJoin = "round"
+        d.beginPath()
+        if (key == "↩") {
+            d.moveTo(6.5, 4.5); d.lineTo(10, 4.5)
+            d.arc(10, 7.5, 3, -Math.PI / 2, Math.PI / 2)
+            d.lineTo(3, 10.5)
+            d.moveTo(5.8, 7.7); d.lineTo(3, 10.5); d.lineTo(5.8, 13.3)
+        } else if (key == "⎋") {
+            d.arc(8.8, 8.8, 4.9, -Math.PI * 0.75 + 0.6, Math.PI * 1.25 - 0.6)
+            d.moveTo(8.8, 8.8); d.lineTo(2.8, 2.8)
+            d.moveTo(2.8, 6.2); d.lineTo(2.8, 2.8); d.lineTo(6.2, 2.8)
+        } else if (key == "⇥") {
+            d.moveTo(2.5, 8); d.lineTo(11.2, 8)
+            d.moveTo(8.2, 5); d.lineTo(11.2, 8); d.lineTo(8.2, 11)
+            d.moveTo(13.5, 4.5); d.lineTo(13.5, 11.5)
+        } else {
+            // Delete points left; forward Delete is the same key turned around
+            const x = (v: number) => key == "⌦" ? 16 - v : v
+            d.moveTo(x(5.6), 3.8); d.lineTo(x(13.8), 3.8); d.lineTo(x(13.8), 12.2); d.lineTo(x(5.6), 12.2); d.lineTo(x(2), 8)
+            d.closePath()
+            d.moveTo(x(7.6), 6.2); d.lineTo(x(11.2), 9.8)
+            d.moveTo(x(11.2), 6.2); d.lineTo(x(7.6), 9.8)
+            }
+        d.stroke()
+        }
+    ]
+
+
+/*
+# KeyLabel
+
+A keyboard shortcut as the person's keyboard spells it: `⌘K` on a Mac, `Ctrl+K` elsewhere,
+with Return, Escape, Delete and Tab drawn as icons on a Mac and written as words elsewhere.
+
+```declare
+App [ width = 200, height = 60,
+    KeyLabel [ x = 20, y = 20, shortcut = "Ctrl+Enter" ]
+    ]
+```
+
+## shortcut
+The shortcut, written as a menu's `key` is: `"Ctrl+Enter"`, `"Escape"`.
+
+## fontSize
+The size of its text, and of a drawn key beside it.
+
+## textColor
+The theme's muted text color, for its text and a drawn key alike.
+
+## _label
+**Internal.** The shortcut as `Keyboard.keyLabel` spells it.
+*/
+
+class KeyLabel [
+    shortcut: string = "",
+    fontSize = 13,
+    textColor = { @theme.colorTextMuted },
+    _label: string = { classroot.shortcut == "" ? "" : Keyboard.keyLabel(classroot.shortcut) },
+    layout: SimpleLayout [ axis = x, align = center ],
+    TextLabel [ visible = { this.text != "" }, text = { classroot._label.slice(0, classroot._label.length - drawnKey(classroot._label).length) } ],
+    KeyIcon [ exists = { drawnKey(classroot._label) != "" }, iconSize = { @fontSize }, key = { drawnKey(classroot._label) } ]
+    ]

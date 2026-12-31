@@ -854,7 +854,7 @@ App [ appName = "The Declare model", minWidth = 360,
             Progress [ flexes = true ],
             nextButton: NextPill [ last: boolean = { app.index >= app.order.length - 1 },
                 title = { this.last ? "The docs" : app.steps[app.index + 1]?.title ?? "" },
-                press() { if (this.last) app.openURL("../docs/docs.declare"); else app.next() }
+                press() { if (this.last) app.openURL("../docs/"); else app.next() }
                 ]
             ]
         ],

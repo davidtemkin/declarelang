@@ -11,7 +11,7 @@ script {
                 "core": 69.2,
                 "view": 9.1,
                 "backend": 22.1,
-                "input": 27.9,
+                "input": 28,
                 "draw": 17.7,
                 "anim": 7,
                 "text": 7.5,
@@ -43,7 +43,7 @@ script {
                 "core": 69.2,
                 "view": 9.1,
                 "backend": 9.5,
-                "input": 27.9,
+                "input": 28,
                 "draw": 17.7,
                 "anim": 7,
                 "text": 7.5,
@@ -54,12 +54,12 @@ script {
                 "ker": 0
             },
             "totals": {
-                "calDom": 227.9,
+                "calDom": 228,
                 "calCanvas": 253,
-                "calMac": 195.6
+                "calMac": 195.7
             }
         },
-        "runtimeKB": 178.4,
+        "runtimeKB": 178.5,
         "kernelKB": 16.8,
         "kernelWasmRawKB": 34,
         "kernelLoaderKB": 2.9,
