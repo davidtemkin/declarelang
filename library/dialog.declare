@@ -333,7 +333,10 @@ class Dialog extends Floating [
     // on whole points, so a frame's lines land on pixels
 
     x = { Math.round((this._hostW - this.width) / 2) },
-    y = { this._full ? 0 : Math.round(Math.max(40, (this._hostH - this.height) / (@theme.dialogPlacement == "center" ? 2 : 3))) },
+
+    // (in what an on-screen keyboard leaves: with a field in it, a dialog in the middle would be half beneath)
+
+    y = { this._full ? 0 : Math.round(Math.max(this._keyboardH > 0 ? 8 : 40, (this._hostH - this._keyboardH - this.height) / (@theme.dialogPlacement == "center" ? 2 : 3))) },
 
     // motion: it fades in and settles from slightly small; full-screen, it fades
 

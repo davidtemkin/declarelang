@@ -1648,6 +1648,8 @@ final class EditableOverlay: NSObject, NSTextFieldDelegate, NSTextViewDelegate {
         pad = Self.insets(spec["padding"])
         let value = spec["value"] as? String ?? ""
         let placeholder = spec["placeholder"] as? String ?? ""
+        let hintCSS = spec["placeholderColor"] as? String ?? ""
+        let hintColor = CSSColor.parse(hintCSS) ?? NSColor(srgbRed: 117 / 255, green: 117 / 255, blue: 117 / 255, alpha: 1)
         let font = TextEngine.nsFont(TextEngine.parse(style.fontCSS))
         if ml != multiline { remove(); multiline = ml }
         if ml {
@@ -1734,11 +1736,11 @@ final class EditableOverlay: NSObject, NSTextFieldDelegate, NSTextViewDelegate {
             field?.font = font
             if lineFont !== font, lineFont != font { lineFont = font; lineH = nil }
             field?.textColor = style.color ?? .labelColor
-            // the browser's gray for a hint, on light and dark alike: AppKit's own is half as strong
+            // the theme's color for a hint; else the browser's gray, on light and dark alike: AppKit's own is half as strong
             field?.baseWritingDirection = style.rtl ? .rightToLeft : .leftToRight
             let hint = NSMutableParagraphStyle(); hint.alignment = style.align; hint.baseWritingDirection = style.rtl ? .rightToLeft : .leftToRight; hint.lineBreakMode = .byClipping
             field?.placeholderAttributedString = NSAttributedString(string: placeholder, attributes: [
-                .font: font, .foregroundColor: NSColor(srgbRed: 117 / 255, green: 117 / 255, blue: 117 / 255, alpha: 1), .paragraphStyle: hint])
+                .font: font, .foregroundColor: hintColor, .paragraphStyle: hint])
             field?.alignment = style.align
             if field?.stringValue != value { field?.stringValue = value }
             reported = value
@@ -1746,7 +1748,7 @@ final class EditableOverlay: NSObject, NSTextFieldDelegate, NSTextViewDelegate {
         // the picture changes only when something it shows does: a settle that sends the
         // same spec again draws nothing
         let concealed = field is NSSecureTextField
-        let shown = "\(ml)|\(concealed)|\(value)|\(placeholder)|\(style.fontCSS)|\(String(describing: style.color))|\(style.align.rawValue)|\(pad.top),\(pad.left),\(pad.bottom),\(pad.right)"
+        let shown = "\(ml)|\(concealed)|\(value)|\(placeholder)|\(hintCSS)|\(style.fontCSS)|\(String(describing: style.color))|\(style.align.rawValue)|\(pad.top),\(pad.left),\(pad.bottom),\(pad.right)"
         if shown != pictureShows {
             pictureShows = shown
             if !active { redrawPicture() }

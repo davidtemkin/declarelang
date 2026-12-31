@@ -142,7 +142,7 @@ class Theme extends Node [
     colorLine: Color = #DBE1E9,                                                    // hairlines, dividers, the edges of cards, menus and panes
     colorControlStroke: Color = { colorLine },                                     // the edge of a control: a check box, a radio button, a switch's track, a field
     colorText: Color = #1B2733,                                                    // body text
-    colorTextMuted: Color = #596570,                                               // secondary text and placeholders
+    colorTextMuted: Color = #596570,                                               // secondary text
     colorTextFaint: Color = #AAB4BE,                                               // tertiary and disabled text
     colorAccent: Color = { accent },                                               // primary buttons, selection, focus
     colorAccentHovered: Color = { Color.mix(colorAccent, 0x000000, 0.08) },       // the accent under the pointer
@@ -541,6 +541,7 @@ class Theme extends Node [
     textInputCornerRadius: number = { radiusM },                                      // its corners
     textInputUnderlineStrokeColor: Color = { colorTextMuted },                               // the stronger line under an underlined field (`textInputStyle = "underline"`)
     textInputStrokeColor: Color = { colorControlStroke },                                       // a field's edge: a text field's, a combo box's, a date picker's
+    textInputPlaceholderColor: Color = { colorTextMuted },                             // the prompt in an empty field
     textInputStyle: "box" | "underline" | "outlined" = "box",                         // its rendition: a box, a line beneath, or an outline its label sits in
     textInputStroke: BoxStroke? = null,                                                  // a field's own edge, one stroke per side (top, right, bottom, left), over the style's: a sunken bevel; the style's when null
     textInputFocusedStroke: BoxStroke? = { textInputStroke },                               // that edge while focused, where the focus ring alone shows focus

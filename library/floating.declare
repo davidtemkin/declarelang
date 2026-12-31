@@ -187,6 +187,13 @@ Whether it is the topmost open overlay — a dialog's Return picks its default o
 ## anchorBox()
 A view's box in this overlay's frame: `{ x, y, w, h }`.
 
+## _keyboardH
+**Internal.** How far an on-screen keyboard reaches up over it (`app.keyboardHeight`), so what it holds can stand clear; 0 in a
+host's layer, which is the host's to keep clear.
+
+## _lastAnchor
+**Internal.** Where the view it is open for last was (a `Popover` keeps it), for one taken down meanwhile.
+
 ## toLayer()
 A point in `v`'s own frame, in the frame of the layer this paints in: `{ x, y }`. Exact
 through a turned or scaled window, and from a program hosted in a window into its host's.
@@ -303,6 +310,10 @@ class Floating [
     _hostW: number = { this.host != null ? this.host.width : app.hostWidth > 0 ? app.hostWidth : app.width },     // a window's, else the browser window's
     _hostH: number = { this.host != null ? this.host.height : app.hostHeight > 0 ? app.hostHeight : app.height },
     opener: View? = null,
+
+    // how far an on-screen keyboard reaches up over what this opens in
+
+    _keyboardH: number = { this._hostedLayer ? 0 : app.keyboardHeight },
     pressPolicy: "dismiss" | "dismissAndDeliver" | "block" | "ignore" = "dismiss",
     scrollPolicy: "block" | "allow" | "dismiss" = "block",
     takesFocus: boolean = false,
@@ -486,10 +497,15 @@ class Floating [
 
     anchorBox(v: View?) -> object {
         if (v == null) return ({ x: 0, y: 0, w: 0, h: 0 })
+
+        // (a view taken down while this is open for it, a list's row: where it last was)
+
+        if (v.transformTo(this._screen()) == null) return this._lastAnchor
         const o = this.toLayer(v, 0, 0)
         const k = host != null ? v.transformTo(host).scale : 1
         return ({ x: o.x, y: o.y, w: v.width * k, h: v.height * k })
         },
+    _lastAnchor: object = { { x: 0, y: 0, w: 0, h: 0 } },
 
     // frames: a view's point mapped into the layer's — exact through a turned
     // or scaled window, and from a program hosted in a window into the host's

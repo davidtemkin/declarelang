@@ -732,4 +732,23 @@ await test("a datapath where a class is used that takes its own list's record aw
   ]) assert.deepEqual(await warned(cls, use), [], cls);
 });
 
+await test("a class used nowhere yet reads the tokens of the program's own theme; a misspelled one still isn't", async () => {
+  const { compile: c } = await import("../compiler/dist/compile-node.js");
+  const of = async (token) => (await c(`class Mine extends SanFrancisco [ brandish: Color = #336699 ]
+class Later extends View [ fill = { @theme.${token} } ]
+App [ width = 200, height = 100, theme = { m }, m: Mine [ ] ]`)).errors.map((e) => e.message);
+  assert.deepEqual(await of("brandish"), []);
+  assert.match((await of("brandsih"))[0], /'brandsih' is not a member of Mine — did you mean 'brandish'\?/);
+});
+
+await test("an icon named by a word is a reference to its class: at a use, or in a class of the program's", async () => {
+  const { compile: c } = await import("../compiler/dist/compile-node.js");
+  const { usedClassNames } = await import("../compiler/dist/program-build.js");
+  for (const src of [`App [ b: Button [ iconLeft = "CopyIcon" ] ]`, `class Dup extends Button [ iconRight = "CopyIcon" ]\nApp [ b: Dup [ ] ]`]) {
+    const r = await c(src);
+    assert.deepEqual(r.errors, []);
+    assert.ok(r.program.classes.some((k) => k.name === "CopyIcon") && usedClassNames(r.program).includes("CopyIcon"), src);
+  }
+});
+
 summarize("diagnostics-hints");

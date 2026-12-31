@@ -987,6 +987,8 @@ const THEME_TOKEN_ALIASES: Readonly<Record<string, string>> = {
 function themeTokenMiss(name: string, tsGuess: string | null): string {
   const alias = Object.hasOwn(THEME_TOKEN_ALIASES, name) ? THEME_TOKEN_ALIASES[name] : null;
   const longer = extensionsOf(name, THEME_TOKENS);
+  // (declared by a theme of the program's own, and read where another may be in force)
+  if (THEME_TOKENS.includes(name)) return `'${name}' is a token of a theme class of this program, but not of every theme that can be in force where this is read — give it to the theme they share, or read it only under that one`;
   const near = nearestName(name, THEME_TOKENS)
     ?? (alias !== null && THEME_TOKENS.includes(alias) ? alias : null)
     ?? (longer.length === 1 ? longer[0] : null)
@@ -1063,6 +1065,8 @@ class CaseEmitter {
   private readonly bodyClass = new Map<Element, string>();
   private readonly uses = new Map<string, { levels: readonly Element[]; cls: string | null }[]>();
   private readonly found = new Map<string, Set<string> | null>();
+  /** The program's App. */
+  private rootOf: Element | null = null;
   private addDecl(name: string, ts: string | null): void {
     if (ts === null || ts === "unknown") return;
     let s = this.declTypes.get(name);
@@ -1071,6 +1075,7 @@ class CaseEmitter {
   }
   /** Before the walk: each setting of a name read with `@` checked untyped, and where each class is used. */
   prepare(classes: readonly { name: string; base?: string | null; body: Element }[], root: Element): void {
+    this.rootOf = root;
     for (const c of classes) { this.classDecl.set(c.name, { body: c.body, base: c.base ?? null }); this.bodyClass.set(c.body, c.name); }
     for (const name of this.atNames) for (const sc of Object.values(this.schemas)) {
       // (a platform attribute's null is "not set here": a read finds the value in force above)
@@ -1178,6 +1183,8 @@ class CaseEmitter {
         if (f === null) none = true; else for (const x of f) out.add(x);
       }
     }
+    // (used nowhere yet: as if it were used in the App, under what the App gives)
+    if (!any && this.rootOf !== null) { const r = this.setterAt(this.rootOf, name); if (r !== null && !r.derived) for (const t of r.types) out.add(t); if (out.size > 0) { this.found.set(key, out); return out; } }
     const res = !any || none ? (out.size === 0 ? null : this.withDeclared(out, name)) : out;
     this.found.set(key, res);
     return res;

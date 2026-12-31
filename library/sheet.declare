@@ -139,10 +139,6 @@ card, none at a side edge. Its panel takes it, with its `fill`.
 any other is centered. `presentation` takes it unless the sheet comes from the start or the host is
 `narrow`.
 
-## _keyboardH
-**Internal.** How far an on-screen keyboard reaches into this sheet's program (`app.keyboardHeight`), so a
-bottom sheet rises above it; 0 for a sheet hosted in another program's layer.
-
 ## _footY
 **Internal.** Where the sheet's room ends: the host's height less the keyboard.
 
@@ -202,7 +198,6 @@ class Sheet extends Floating [
         else detent = best
         },
 
-    _keyboardH: number = { this._hostedLayer ? 0 : app.keyboardHeight },     // a bottom sheet rises above an on-screen keyboard (its own program's)
     _footY: number = { this._hostH - this._keyboardH },
 
     _presentationMargin: number = { ({ center: 48, start: 56 })[this.presentation] ?? 0 },     // the room it leaves beside it

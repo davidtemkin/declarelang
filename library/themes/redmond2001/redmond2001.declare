@@ -58,6 +58,7 @@ class Redmond2001 extends Theme [
     windowTitleBarPiece = "Redmond2001TitleBar", windowTitleBarHeight = 30, windowTitleAlign = "start", windowTitleTextColor = #FFFFFF,
     scrollBarPiece = "Redmond2001ScrollBar", scrollBarWidth = 17,
     textInputCornerRadius = 0, textInputPadding = 4,
+    textInputPlaceholderColor = #757575,                                             // paler than its secondary text, which is nearly as dark as what is typed
     textInputHeight = { touch ? sizeControlHeight : 21 }, comboboxHeight = { touch ? sizeControlHeight : 21 },   // a field and a combo box: 21 (Date and Time Properties)
     cardStrokeColor = #D0D0BF,
     comboboxDropButtonPiece = "Redmond2001FieldDropButton", comboboxDropButtonWidth = 17,

@@ -3,8 +3,10 @@ import type { Template } from "./template.js";
 export { viewIdOf } from "./store.js";
 /** Build `t` under `parent` (-1: a root) in the scope of `classroot`, its subtree with it. `before`
  *  runs once the instance is made and before any rule (a row shown its record). Rules are bound
- *  once the whole subtree stands, then its lists start (each reads its parent's record). */
-export declare function build(t: Template, parent: Handle, classroot: Handle, before?: (h: Handle) => void, quietInit?: boolean): Handle;
+ *  once the whole subtree stands, then its lists start (each reads its parent's record). `given`: what
+ *  its maker sets on it (createView's props), once its rules stand and before its `onInit`; it is live
+ *  as this returns, whatever is under way. */
+export declare function build(t: Template, parent: Handle, classroot: Handle, before?: (h: Handle) => void, quietInit?: boolean, given?: ((h: Handle) => void) | null): Handle;
 /** Is `h` the top of the one build under way — a view arriving on its own, not with a parent? */
 export declare const arrivingTop: (h: Handle) => boolean;
 /** `h` waits to be built. */

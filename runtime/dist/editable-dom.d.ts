@@ -1,6 +1,8 @@
 import type { EditableSpec } from "./backend.js";
 import { type Fill } from "./value.js";
 type Field = HTMLInputElement | HTMLTextAreaElement;
+/** The placeholder's color: a style only a sheet can say, so one rule reads it from the field. */
+export declare function applyPlaceholderColor(el: Field, color: number | null | undefined): void;
 export declare class EditBox {
     private readonly holder;
     private readonly moving;

@@ -92,6 +92,7 @@ function sync(n) {
         wrap: value(n, "wrap") !== false,
         padding: (value(f, "padding") ?? 0),
         placeholder: String(value(n, "placeholder") ?? ""),
+        placeholderColor: value(n, "placeholderColor"),
         style: editStyle(n),
         enterSubmits: value(n, "enterSubmits") === true,
         // in a form, Return moves to the next field or submits; in a search field, it searches
@@ -183,7 +184,7 @@ const setting = (def) => ({ def, kind: "value" });
 export const NativeText = defineClass("NativeText", Node, {
     attrs: {
         textColor: { ...themedFace(0x000000, "textColor"), color: true }, fontSize: themedFace(16, "fontSize"), fontFamily: themedFace("sans-serif", "fontFamily"), fontWeight: themedFace("regular", "fontWeight"), letterSpacing: face(0),
-        text: setting(""), placeholder: setting(""), multiline: setting(false), wrap: setting(true), enterSubmits: setting(false),
+        text: setting(""), placeholder: setting(""), placeholderColor: { ...setting(null), color: true }, multiline: setting(false), wrap: setting(true), enterSubmits: setting(false),
         spellcheck: setting(true), showsCaret: setting(true), purpose: setting("text"),
         // a password is hidden unless the field shows it (a reveal sets it)
         concealed: { def: false, kind: "value", derive: (h) => hintsOf(String(value(h, "purpose") ?? "text")).concealed },
@@ -205,7 +206,7 @@ export const NativeText = defineClass("NativeText", Node, {
             const f = fieldOf(n);
             // everything the spec shows: a change writes it again
             addInternalRule(n, () => {
-                for (const a of ["text", "placeholder", "multiline", "wrap", "enterSubmits", "spellcheck", "showsCaret", "purpose", "concealed"])
+                for (const a of ["text", "placeholder", "placeholderColor", "multiline", "wrap", "enterSubmits", "spellcheck", "showsCaret", "purpose", "concealed"])
                     read(n, a);
                 editStyle(n);
                 read(f, "padding");

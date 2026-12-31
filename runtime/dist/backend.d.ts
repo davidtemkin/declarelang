@@ -291,6 +291,8 @@ export interface EditableSpec {
      *  (the default); a code field wants breathing room off the box edge. */
     padding: Inset;
     placeholder: string;
+    /** What the placeholder is drawn in (TextInput gives the theme's `textInputPlaceholderColor`); null, the browser's gray. */
+    placeholderColor?: number | null;
     style: TextStyle;
     /** Asked about a change BEFORE it lands, with the text it would produce: the text
      *  to show (the same to let it land; another to apply instead, as one undoable

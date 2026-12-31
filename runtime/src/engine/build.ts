@@ -21,7 +21,7 @@
 
 import { SLOW, HEADLESS_AS_PAGE } from "./slow.js";
 import { markReach, markAllReach } from "./reach.js";
-import { kernel, table, nulls, profileHook, type ProfileHook } from "../reactive.js";
+import { afterSettle, isSettling, kernel, table, nulls, profileHook, type ProfileHook } from "../reactive.js";
 import { EXIT_SEAMS, takeHandle, releaseHandle, tmplOf, parentOf, croot, kids, base, side, named, ownNamed, ownKids, alive, forgetEverywhere, onForget, forgetAt, type Handle, GOING, VIEW_ID, EARLY, HIDDEN } from "./store.js";
 import { takeBlock, freeBlock, forgetValues, value, landOwn, recordDefaultFill, placeExtension, freeExtension, BUILDING, FORMULA, PULL } from "./values.js";
 import { bindAll, dropRules, addInternalRule, CLASS_RULE_ATTRS, bindHeldRules, provideWaits, runDueOf, freshenForRead } from "./rules.js";
@@ -46,15 +46,17 @@ export { viewIdOf } from "./store.js";
 
 /** Build `t` under `parent` (-1: a root) in the scope of `classroot`, its subtree with it. `before`
  *  runs once the instance is made and before any rule (a row shown its record). Rules are bound
- *  once the whole subtree stands, then its lists start (each reads its parent's record). */
-export function build(t: Template, parent: Handle, classroot: Handle, before?: (h: Handle) => void, quietInit = false): Handle {
+ *  once the whole subtree stands, then its lists start (each reads its parent's record). `given`: what
+ *  its maker sets on it (createView's props), once its rules stand and before its `onInit`; it is live
+ *  as this returns, whatever is under way. */
+export function build(t: Template, parent: Handle, classroot: Handle, before?: (h: Handle) => void, quietInit = false, given: ((h: Handle) => void) | null = null): Handle {
   // (timed, by class, while a profile records — and each instance made reported: main's construct)
   const p = profileHook;
-  if (p === null) return buildNow(t, parent, classroot, before, null, quietInit);
+  if (p === null) return buildNow(t, parent, classroot, before, null, quietInit, given);
   p.begin();
   const t0 = performance.now();
   let h = -1;
-  try { h = buildNow(t, parent, classroot, before, p, quietInit); return h; }
+  try { h = buildNow(t, parent, classroot, before, p, quietInit, given); return h; }
   finally { p.spent("build", t.tag, performance.now() - t0); }
 }
 /** The tops of the builds under way, outermost first: what one build call made comes with its top
@@ -63,7 +65,7 @@ const TOPS: Handle[] = [];
 /** Is `h` the top of the one build under way — a view arriving on its own, not with a parent? */
 export const arrivingTop = (h: Handle): boolean => TOPS.length === 1 && TOPS[0] === h;
 
-function buildNow(t: Template, parent: Handle, classroot: Handle, before?: (h: Handle) => void, p: ProfileHook | null = null, quietInit = false): Handle {
+function buildNow(t: Template, parent: Handle, classroot: Handle, before?: (h: Handle) => void, p: ProfileHook | null = null, quietInit = false, given: ((h: Handle) => void) | null = null): Handle {
   const made: Handle[] = [];
   const lists: ListDue[] = [];
   let h: Handle;
@@ -72,24 +74,29 @@ function buildNow(t: Template, parent: Handle, classroot: Handle, before?: (h: H
   finally { BUILDING.depth--; }
   TOPS.push(h);
   if (TOPS.length === 1 && WAITING[h] !== undefined) EXIT_SEAMS.arrivedWaiting?.(h);
-  try { return built(h, made, lists, before, p, quietInit); } finally { TOPS.pop(); }
+  try { return built(h, made, lists, before, p, quietInit, given); } finally { TOPS.pop(); }
 }
-function built(h: Handle, made: Handle[], lists: ListDue[], before: ((h: Handle) => void) | undefined, p: ProfileHook | null, quietInit: boolean): Handle {
+function built(h: Handle, made: Handle[], lists: ListDue[], before: ((h: Handle) => void) | undefined, p: ProfileHook | null, quietInit: boolean, given: ((h: Handle) => void) | null): Handle {
   BUILDING.depth++;
   try { before?.(h); }
   finally { BUILDING.depth--; }
-  settleMade(h, made, lists, null, p, quietInit);
+  settleMade(h, made, lists, null, p, quietInit, given);
   return h;
 }
 
 /** What a build made, brought to life: provisions, its rules bound and run in order, records, class
  *  rules, lists, and `onInit` — each view after its children (`held`: a waiting view built now, which
  *  goes live after what it holds). */
-function settleMade(h: Handle, made: Handle[], lists: ListDue[], held: Handle | null, p: ProfileHook | null, quietInit: boolean): void {
+function settleMade(h: Handle, made: Handle[], lists: ListDue[], held: Handle | null, p: ProfileHook | null, quietInit: boolean, given: ((h: Handle) => void) | null = null): void {
   // (the runtime's own reads while it binds and first runs what it made: as stored, values.ts)
-  BUILDING.depth++;
-  try { bringUp(made, lists, held, p); } finally { BUILDING.depth--; }
-  goLiveMade(h, made, held, quietInit);
+  for (const x of made) UNBORN.set(x, quietInit);
+  if (held !== null) UNBORN.set(held, quietInit);
+  BUILDING.depth++; building++;
+  try { bringUp(made, lists, held, p); } finally { BUILDING.depth--; building--; }
+  if (building > 0) return;
+  if (given !== null) { given(h); bear(h); return; }
+  if (!isSettling()) { bearAll(); return; }
+  if (!booked) { booked = true; afterSettle(bearAll); }
 }
 function bringUp(made: Handle[], lists: ListDue[], held: Handle | null, p: ProfileHook | null): void {
   for (const x of made) bindProvisions(x);
@@ -114,25 +121,58 @@ function bringUp(made: Handle[], lists: ListDue[], held: Handle | null, p: Profi
   if (p !== null) for (const x of made) if (alive(x)) p.built(objectOf(x));
   for (const l of lists) startRows(l.h, l.i, l.spec, l.classroot);
 }
-function goLiveMade(h: Handle, made: Handle[], held: Handle | null, quietInit: boolean): void {
-  // LIVE: what was made here hears `init`, each view after its children, as main's does (a list's
-  // rows, made as it started, had theirs as they were built) — unless its record's membership has
-  // heard it already (`quietInit`: a windowed row built again for a record it once showed)
-  const mine = new Set(made);
-  // (a child's `onInit` may take down what holds it — its parent, the view being built: what is gone
-  // by the time its turn comes does not go live, and the lists are walked as they were)
-  const init = (x: Handle): void => {
-    if (!mine.has(x) || !alive(x)) return;
-    // (a waiting view goes live when it is built, after what it holds)
-    if (WAITING[x] !== undefined) return;
-    for (const k of [...kids[x]]) if (k >= 0) init(k);
-    for (const m of [...(MEMBERS[x] ?? [])]) init(m);
-    if (alive(x)) goLive(x, quietInit);
-  };
-  if (held === null) { init(h); return; }
-  for (const k of [...kids[h]]) if (k >= 0) init(k);
-  for (const m of [...(MEMBERS[h] ?? [])]) init(m);
-  if (alive(h)) goLive(h, quietInit);
+
+// ── going live: `onInit`, and the order it runs in ───────────────────────────────────────────
+//
+// Declared (Node.onInit, the reference): once per instance, paired with `onRetire`; with everything
+// the instance was given set, its parent and its subtree there, and every value current; before it is
+// first drawn; children before their parent, siblings in source order, rows in list order.
+//
+// So what is made waits here, and goes live together: what one build made, with the rows and parts its
+// lists made within it, as that build ends; what a settle made, by however many lists, `exists` and
+// States, as its rules have come to rest, ahead of being shown (the wait is booked before the show is).
+// A view made by script (createView) goes live before its maker has it back. One taken down while it
+// waits never lived: it hears neither.
+
+/** What was made and is not live yet, with whether its record's membership has heard `onInit` already
+ *  (a windowed row built again for a record it once showed). */
+const UNBORN = new Map<Handle, boolean>();
+onForget((h) => { if (UNBORN.size > 0) UNBORN.delete(h); });
+let building = 0, booked = false;
+
+function bear(x: Handle): void {
+  // (a child's `onInit` may take down what holds it, or a sibling: what is gone by its turn does not go
+  // live, and the lists are walked as they were. A waiting view goes live when what it holds is made)
+  if (!alive(x) || WAITING[x] !== undefined) return;
+  for (const k of [...kids[x]]) if (k >= 0) bear(k);
+  for (const m of [...(MEMBERS[x] ?? [])]) bear(m);
+  const quiet = UNBORN.get(x);
+  if (quiet === undefined || !alive(x)) return;
+  UNBORN.delete(x);
+  goLive(x, quiet);
+}
+/** Where `x` stands among what its parent holds: its children as drawn, then its members. */
+const placeIn = (x: Handle): number => { const p = parentOf[x]; if (p < 0) return 0; const i = kids[p].indexOf(x); return i >= 0 ? i : kids[p].length + (MEMBERS[p]?.indexOf(x) ?? 0); };
+const pathOf = (x: Handle): number[] => { const at: number[] = []; for (let n = x; n >= 0; n = parentOf[n]) at.unshift(placeIn(n)); return at; };
+/** All that waits, from the tops of it, in the tree's order. */
+function bearAll(): void {
+  booked = false;
+  while (UNBORN.size > 0) {
+    const tops: { x: Handle; at: number[] }[] = [];
+    for (const x of UNBORN.keys()) {
+      if (WAITING[x] !== undefined) continue;
+      let top = true;
+      for (let p = parentOf[x]; p >= 0; p = parentOf[p]) if (UNBORN.has(p)) { top = false; break; }
+      if (top) tops.push({ x, at: [] });
+    }
+    if (tops.length === 0) return;
+    if (tops.length > 1) {
+      for (const t of tops) t.at = pathOf(t.x);
+      // (the deeper first where one stands inside the other's place: a child before its parent)
+      tops.sort((a, b) => { const n = Math.min(a.at.length, b.at.length); for (let i = 0; i < n; i++) if (a.at[i] !== b.at[i]) return a.at[i] - b.at[i]; return b.at.length - a.at.length; });
+    }
+    for (const t of tops) if (UNBORN.has(t.x)) bear(t.x);
+  }
 }
 
 interface ListDue { h: Handle; i: number; spec: ChildSpec; classroot: Handle }
@@ -509,8 +549,11 @@ function retire(h: Handle): void {
   if (!RETIRES) return;
   // (a view still waiting never went live: nothing in it to retire)
   if (WAITING[h] !== undefined) return;
+  // (nor one not live yet: it hears neither)
+  const unborn = UNBORN.delete(h);
   for (const k of [...kids[h]]) if (k >= 0 && alive(k)) retire(k);
   for (const m of [...(MEMBERS[h] ?? [])]) if (alive(m)) retire(m);
+  if (unborn) return;
   const t = tmplOf[h]!, f = t.handlers.get("onRetire") ?? t.methods.get("onRetire");
   if (f !== undefined) callHandler(f, h, []);
 }

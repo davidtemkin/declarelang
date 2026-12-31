@@ -10,7 +10,7 @@ export declare const requestsOf: (s: Handle) => number;
 export declare function provideScrollPut(f: (h: Handle, y: number) => void): void;
 /** Install the anchor on a scroller (idempotent). */
 export declare function installScrollAnchor(s: Handle): void;
-/** An end pane held at its end: the anchor puts it at the new end whenever the content moves, so
+/** An end pane held at its end, or a pane just sent to it: the anchor puts it at the new end whenever the content moves, so
  *  nothing inside it compensates the offset as well (window.ts' estimate corrections stand down). */
 export declare function heldAtEnd(s: Handle): boolean;
 /** An end pane whose reader is at its end, whatever its offset says this moment: not opened yet
@@ -20,6 +20,6 @@ export declare function readsAtEnd(s: Handle): boolean;
 /** A program request: to the far end, it is travelling — an end pane keeps following while it gets
  *  there (and a pane already there has arrived); past the end of the content as it is now, it waits
  *  for the content to reach it; anything later supersedes either (classes/view.ts scrollTo). */
-export declare function noteScrollRequest(s: Handle, y: number): void;
+export declare function noteScrollRequest(s: Handle, y: number, glides?: boolean): void;
 /** The reader has taken the pane: a request still waiting for its content is let go. */
 export declare function dropWaitingScroll(s: Handle): void;

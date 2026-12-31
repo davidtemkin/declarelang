@@ -1061,6 +1061,7 @@ const NativeTextSchema: ClassSchema = {
     ...FACE_ATTRS,
     text: { kind: "string" },
     placeholder: { kind: "string" },
+    placeholderColor: { kind: "color", nullable: true },
     multiline: { kind: "boolean" },
     wrap: { kind: "boolean" },
     // a multi-line field whose Return ends the edit and is the field's (a chat composer); Shift-Return types the break

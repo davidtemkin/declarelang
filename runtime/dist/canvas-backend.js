@@ -30,7 +30,7 @@ import { nineSlice } from "./nine-slice.js";
 import { wireEditableInput, setEditableValue, applyEditableText, applyCaret } from "./editable-input.js";
 import { setGraphicsSource } from "./metric-sources.js";
 import { watchSelection } from "./edit-selection.js";
-import { textOffsetAtPoint } from "./editable-dom.js";
+import { textOffsetAtPoint, applyPlaceholderColor } from "./editable-dom.js";
 import { profileHook } from "./reactive.js";
 import { platformTimeout, clearPlatformTimeout } from "./platform-time.js";
 import { DeclareError } from "./errors.js";
@@ -2605,10 +2605,11 @@ class CanvasSurface {
             el.style.overflow = "auto";
         }
         el.placeholder = spec.placeholder;
+        applyPlaceholderColor(el, spec.placeholderColor);
         applyCanvasEditStyle(el, spec.style);
     }
-    /** A field without its element (not focused): its value, or its placeholder in the
-     *  browser's placeholder grey, as the element would show it — inside the padding,
+    /** A field without its element (not focused): its value, or its placeholder in
+     *  its color, as the element would show it — inside the padding,
      *  clipped to the box, one line in the middle of it, several from the top. */
     paintEditText(ctx) {
         const spec = this.edit;
@@ -2634,7 +2635,7 @@ class CanvasSurface {
         ctx.rect(0, 0, this.width, this.height);
         ctx.clip();
         ctx.font = font;
-        ctx.fillStyle = empty ? "#757575" : colorToCss(st.color);
+        ctx.fillStyle = empty ? (spec.placeholderColor == null ? "#757575" : colorToCss(spec.placeholderColor)) : colorToCss(st.color);
         ctx.textBaseline = "alphabetic";
         ctx.textAlign = "left";
         ctx.direction = st.direction ?? "ltr";

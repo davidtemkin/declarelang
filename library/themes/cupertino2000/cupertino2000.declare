@@ -65,6 +65,7 @@ class Cupertino2000 extends Theme [
     // a field as 10.0's (System Preferences' Network Time): 22 high, sunken
 
     textInputCornerRadius = 0, textInputPadding = 5, textInputHeight = 22,
+    textInputPlaceholderColor = #757575,                                             // paler than its secondary text, which is nearly as dark as what is typed
     textInputStroke = { [Stroke(1, 0x7B7B7B), Stroke(1, 0xC6C6C6), Stroke(1, 0xDEDEDE), Stroke(1, 0xC6C6C6)] },          // sunken: dark along the top, gray at the sides, light below
     textInputFocusedStroke = { [Stroke(1, 0xBDBDBD), Stroke(1, 0xC6C6C6), Stroke(1, 0xDEDEDE), Stroke(1, 0xC6C6C6)] },
     comboboxDropButtonPiece = "Cupertino2000DropButton", comboboxDropButtonWidth = 19,

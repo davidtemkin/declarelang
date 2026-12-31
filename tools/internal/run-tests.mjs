@@ -64,6 +64,8 @@ const SUITE = [
   "test/accessibility.test.mjs",   // what a program is to assistive technology: role contracts, the semantic tree
   "test/choicecontrol.test.mjs",   // a choice among several drawn as your own: both modes, keyboard, screen reader
   "test/menu-press.test.mjs",              // a menu under a real mouse and finger: opens on the press, drag and let go picks
+  "test/lifecycle.test.mjs",               // onInit's six promises, and what is left behind when a listener, a host or an anchor goes
+  "test/placeholder.test.mjs",             // an empty field's prompt in the theme's color for it
   "test/lazy-image.test.mjs",              // a lazy picture is asked for within a screen of being seen, by the page's scroll and a pane's
   "test/accessibility-browser.test.mjs",   // the tree realized on the DOM, against Chrome's own accessibility tree; real focus
   "test/visible-rows.test.mjs",    // which records a list shows: firstVisibleRow / lastVisibleRow, windowed or not

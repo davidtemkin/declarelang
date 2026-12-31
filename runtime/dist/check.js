@@ -641,6 +641,10 @@ classRoot = false) {
             // is still a member of this element, and obeys the same namespace
             const child = written.existsOf === true && written.children.length === 1 ? written.children[0] : written;
             const many = manyPathOf(child, schemas);
+            // (`exists` makes one view or none, and a State's child is one view)
+            if (many !== null && written.existsOf === true) {
+                errors.push(new DeclareError(`'exists' and a list ('datapath = :${many.value.path}[]') are on one ${child.tag} — 'exists' makes one view or none. To show or hide the whole list, put 'exists' on a view around it; to leave out some of its records, give it only those (a Dataset [ contents = { … } ] that filters them)`, child.attrs.find((a) => a.name === "datapath")?.pos ?? child.pos));
+            }
             if (many !== null && child.name !== null) {
                 errors.push(new DeclareError(`a replicated child cannot be named — ':${many.value.path}[]' makes one instance per record, and '${child.name}' can only name one; reach the instances through their data`, child.pos));
             }

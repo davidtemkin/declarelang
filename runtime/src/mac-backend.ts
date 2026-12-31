@@ -1235,7 +1235,7 @@ class MacSurface implements Surface, SceneSurface {
       purpose: spec.purpose ?? "text", concealed: spec.concealed === true,
       enterSubmits: spec.enterSubmits === true, disabled: spec.disabled === true,   // the host applies it after the refactor; the runtime refuses edits meanwhile
       wrap: spec.wrap !== false, padding: insetSides(spec.padding ?? 0),
-      value: spec.value ?? "", placeholder: spec.placeholder ?? "",
+      value: spec.value ?? "", placeholder: spec.placeholder ?? "", placeholderColor: spec.placeholderColor == null ? "" : colorToCss(spec.placeholderColor),
       // whether a change is put to the field before it lands (the host waits, bounded)
       admits: spec.admit !== undefined,
       // TextInput.showsCaret: a field that holds the keyboard showing no caret

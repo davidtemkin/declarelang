@@ -7,6 +7,15 @@ dialogs and sheets share the first, in the order they open (a menu opened from a
 paints above the dialog); toasts paint in the second, above them all. It keeps the open
 overlays in the order they opened, so Esc knows which is on top. Not written in a program.
 
+## _pad()
+**Internal.** What it is in holds back on a side, 0 to 3 from the top round: the layer covers that too.
+
+## x
+From the very edge of what it is in, over its padding.
+
+## y
+From the very top of what it is in, over its padding.
+
 ## width
 The window's width when the layers are the App's (or the App's, where it is narrower);
 a window's own, inside one.
@@ -42,6 +51,15 @@ class OverlayStrata [ ignoreLayout = true,
     // page scrolled down is on screen, and focus inside it scrolls nothing
 
     ignoreScroll = true,
+
+    // over all of it, its padding too: a child is placed inside its parent's padding, and a layer is
+    // not one of the things the padding is for
+
+    _pad(side: number) -> number {
+        const p = (this.parent as View).padding as any
+        return Array.isArray(p) ? (p[side] ?? 0) : (p ?? 0)
+        },
+    x = { -this._pad(3) }, y = { -this._pad(0) },
 
     // the App's layers are the window's size, not the App's: an App that is the
     // page, as tall as what it holds, opens a sheet at the window's foot, not the

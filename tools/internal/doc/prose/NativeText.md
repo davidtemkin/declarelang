@@ -36,7 +36,11 @@ The face — font, size, weight, color — is the provided face values', as any 
 it; it reaches the view (`_typed`), and the view's constraint brings it back.
 
 ## placeholder
-The grey prompt shown while the field is empty.
+The prompt shown while the field is empty.
+
+## placeholderColor
+What the prompt is drawn in; `null`, the browser's own gray. A `TextInput` gives the theme's
+`textInputPlaceholderColor`.
 
 ## multiline
 A multi-line area rather than a single line; Return then types a line break unless

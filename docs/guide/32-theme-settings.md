@@ -40,7 +40,7 @@ gives each setting's type.
 | `colorLine` | Hairlines, dividers, the edges of cards, menus and panes | `#DBE1E9` |
 | `colorControlStroke` | The edge of a control: a check box, a radio button, a switch's track, a field | `{ colorLine }` |
 | `colorText` | Body text | `#1B2733` |
-| `colorTextMuted` | Secondary text and placeholders | `#596570` |
+| `colorTextMuted` | Secondary text | `#596570` |
 | `colorTextFaint` | Tertiary and disabled text | `#AAB4BE` |
 | `colorAccent` | Primary buttons, selection, focus | `{ accent }` |
 | `colorAccentHovered` | The accent under the pointer | `{ Color.mix(colorAccent, 0x000…` |
@@ -501,6 +501,7 @@ gives each setting's type.
 | `textInputCornerRadius` | Its corners | `{ radiusM }` |
 | `textInputUnderlineStrokeColor` | The stronger line under an underlined field (`textInputStyle = "underline"`) | `{ colorTextMuted }` |
 | `textInputStrokeColor` | A field's edge: a text field's, a combo box's, a date picker's | `{ colorControlStroke }` |
+| `textInputPlaceholderColor` | The prompt in an empty field | `{ colorTextMuted }` |
 | `textInputStyle` | Its rendition: a box, a line beneath, or an outline its label sits in | `"box"` |
 | `textInputStroke` | A field's own edge, one stroke per side (top, right, bottom, left), over the style's: a sunken bevel; the style's when null | `null` |
 | `textInputFocusedStroke` | That edge while focused, where the focus ring alone shows focus | `{ textInputStroke }` |

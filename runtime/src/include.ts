@@ -329,6 +329,10 @@ export interface AutoIncludeHost extends IncludeHost {
   resolveLibrary(path: string): Resolved | null | Promise<Resolved | null>;
 }
 
+/** The attributes that name an icon by its class: written as a word (`iconLeft = "TrashIcon"`), the class
+ *  is referenced as a child's tag is. (A computed name is what `use [ … ]` is for.) */
+const NAMES_A_CLASS: ReadonlySet<string> = new Set(["iconLeft", "iconRight"]);
+
 /** The class TAGS a tree references — every child element's tag (named and
  *  anonymous alike live in `children`), plus each class's `extends` base.
  *  Attribute declarations (`decls`) carry value-type names, not class tags,
@@ -343,6 +347,7 @@ function referencedTags(
     if (tag !== "" && !seen.has(tag)) { seen.add(tag); out.push({ tag, pos }); }
   };
   const walk = (el: Element): void => {
+    for (const a of el.attrs) if (NAMES_A_CLASS.has(a.name) && a.value.kind === "string" && /^[A-Z]\w*$/.test(a.value.value)) add(a.value.value, a.pos);
     for (const child of el.children) { add(child.tag, child.pos); walk(child); }
   };
   if (root !== null) walk(root);

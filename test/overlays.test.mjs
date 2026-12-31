@@ -917,4 +917,26 @@ await test("a toast over an open sheet is in the sheet's Tab cycle: Tab reaches 
   app.sheet.close(); settle();
 });
 
+await test("an App with padding: its overlays are placed over all of it, not inside the padding", async () => {
+  const app = await boot(`App [ width = 1000, height = 600, padding = [10, 20, 30, 40], b: Button [ x = 5, y = 5, label = "B" ], dlg: Dialog [ title = "D" ], sheet: Sheet [ Text [ text = "s" ] ], m: Menu [ items = { [ ({ id: "a", label: "A" }) ] } ] ]`);
+  app.dlg.open(); settle(); settle();
+  const at = (v) => { const o = v.rootOrigin(); return [o.x, o.y]; };
+  assert.deepEqual(at(app.dlg.host), [0, 0], "their layer is the App's whole box");
+  assert.equal(app.dlg.x, Math.round((1000 - app.dlg.width) / 2), "centered in it");
+  app.dlg.close(); settle();
+  app.m.openFor(app.b); settle(); settle();
+  assert.deepEqual(at(app.m), [at(app.b)[0], at(app.b)[1] + app.b.height + app.m._gap], "a menu is at its button still");
+});
+await test("an on-screen keyboard: a dialog, and a popover at a phone's foot, stand in what it leaves", async () => {
+  const app = await boot(`App [ width = 390, height = 800, b: Button [ x = 5, y = 5, label = "B" ], dlg: Dialog [ title = "D" ], pop: Popover [ View [ width = 50, height = 100 ] ] ]`);
+  app.dlg.open(); settle(); settle();
+  const was = app.dlg.y;
+  app.keyboardHeight = 400; settle();
+  assert.ok(app.dlg.y < was && app.dlg.y + app.dlg.height <= 400, `the dialog: ${app.dlg.y} + ${app.dlg.height}`);
+  app.keyboardHeight = 0; settle(); assert.equal(app.dlg.y, was, "and back");
+  app.dlg.close(); app.pop.openFor(app.b); app.pop.openT = 1; settle(); settle();
+  app.keyboardHeight = 300; settle();
+  assert.ok(Math.abs(app.pop.y + app.pop.height * app.pop.openT - 500) <= 1, `the popover's foot: ${app.pop.y + app.pop.height}`);
+});
+
 summarize("overlays");

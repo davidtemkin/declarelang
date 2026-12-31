@@ -15,6 +15,24 @@ import { onFontsLoaded } from "./face-table.js";
 /** True while a field's element is replaced in place, its focus carried across: neither the old
  *  element's blur nor the new one's focus is the person's. */
 let SWAPPING = false;
+/** The placeholder's color: a style only a sheet can say, so one rule reads it from the field. */
+export function applyPlaceholderColor(el, color) {
+    if (color === null || color === undefined) {
+        delete el.dataset.declarePlaceholder;
+        el.style.removeProperty("--declare-placeholder");
+        return;
+    }
+    const doc = el.ownerDocument;
+    if (!PLACEHOLDER_RULED.has(doc)) {
+        PLACEHOLDER_RULED.add(doc);
+        const s = doc.createElement("style");
+        s.textContent = "[data-declare-placeholder]::placeholder{color:var(--declare-placeholder);opacity:1}";
+        doc.head.appendChild(s);
+    }
+    el.dataset.declarePlaceholder = "";
+    el.style.setProperty("--declare-placeholder", colorToCss(color));
+}
+const PLACEHOLDER_RULED = new WeakSet();
 export class EditBox {
     holder;
     moving;
@@ -82,6 +100,8 @@ export class EditBox {
         }
         if (prev === null || prev.placeholder !== spec.placeholder)
             el.placeholder = spec.placeholder;
+        if (prev === null || prev.placeholderColor !== spec.placeholderColor)
+            applyPlaceholderColor(el, spec.placeholderColor);
         if (prev === null || (prev.disabled === true) !== (spec.disabled === true))
             el.disabled = spec.disabled === true;
         if (prev === null || !editStyleEq(prev.style, spec.style))

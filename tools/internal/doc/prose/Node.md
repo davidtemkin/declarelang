@@ -37,6 +37,22 @@ Fires once when the node has finished constructing and its subtree exists — th
 setup that needs the built tree. Every node gets it, **faceless subclasses included** — the
 init walk visits non-View children too. Answered by `onInit()`.
 
+What it can count on:
+
+- **It runs once for each instance**, and `onRetire` once for each it ran for. A row of a list, a
+  view that `exists` again, or one made by `createView` is each an instance of its own.
+- **Everything the instance was given is set**: the values written where it is used, and those
+  passed to `createView`.
+- **Its parent is there, and everything inside it.**
+- **Every value it reads is current**, constraints included.
+- **It runs before the view is first drawn**, so a starting value it sets is the first one seen.
+- **Children before their parent, siblings in the order they are written, a list's rows in the
+  list's order**, among everything made together.
+
+A starting value that can be written as a default or a constraint needs no `onInit`: use it to
+start something (`this.docs.fetch()`), to seed a value once (`x = homeX`), or to build what
+only a program can decide on (`createView`).
+
 ## trackChanges
 The values this node reports changes to: `trackChanges = [ "loaded", "kind" ]`. Each name
 must be one of the node's own reactive values — an attribute it declares, a fact it carries

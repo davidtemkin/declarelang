@@ -23,6 +23,7 @@ import { bindIdentity } from "../engine/identity.js";
 import { noteMatchKey, counterpart, matched } from "../engine/match.js";
 import { applyScrollBehavior } from "../scroll-behavior.js";
 import { focusedOf, containsFocusOf } from "../engine/facts.js";
+import { outsideMethods } from "../engine/data.js";
 import { rowIndexOf, addChild, raiseChild } from "../engine/replicate.js";
 import { objectOf, handleOf, creatingProps, providePaintGuests } from "../engine/objects.js";
 import { build, realize, realizeWaiting, realizeUnder, DEFERRAL, discard, waitingToBuild } from "../engine/build.js";
@@ -670,7 +671,7 @@ function showItem(h: Handle, item: unknown, align: "start" | "nearest", smooth: 
 function scrollTo(h: Handle, y: number | { x?: number; y?: number }, glide?: Glide): void {
   if (value(h, "userScrolling") === true) { afterUserScroll(h, () => scrollTo(h, y, glide)); return; }
   if (typeof y === "object") { if (y.x !== undefined) scrollToX(h, y.x, glide); if (y.y !== undefined) scrollTo(h, y.y, glide); return; }
-  noteScrollRequest(h, y);
+  noteScrollRequest(h, y, glide !== undefined);
   if (Number.isFinite(y) && glide === undefined) write(h, "scrollY", y);   // (a glide arrives through the mirror as it moves)
   if (shown(h)) RD.scrollToY?.(h, y, glide); else HELD_SCROLL.set(h, { ...HELD_SCROLL.get(h), y });
 }
@@ -723,14 +724,19 @@ export function createInline(h: Handle, cls: string, attrs: readonly import("../
  *  the runtime's (a rich text's lines) names what its class brought with it. */
 export function createView(h: Handle, tag: string, props?: Record<string, unknown>, named = false): unknown {
   if (formulaRefuses("createView")) return null;
-  const k = build(templateFor!(tag, rootOf(h), named), h, rootOf(h));
-  addChild(h, k);
-  const o = objectOf(k) as unknown as Record<string, unknown>;
-  // (a name the class does not have would be set on the object and read by nothing: refused, naming it)
-  if (props != null) for (const n of Object.keys(props)) {
-    if (!(n in o)) { discard(k); throw new DeclareError(`createView: ${tag} has no attribute '${n}'`); }
-  }
-  if (props != null) creatingProps(k, () => { for (const [n, v] of Object.entries(props)) o[n] = v; });
+  // (among its parent's children and given its props before its `onInit`, which finds it as it was asked for)
+  let wrong: string | undefined, o: Record<string, unknown> = {};
+  const k = build(templateFor!(tag, rootOf(h), named), h, rootOf(h), undefined, false, (k) => {
+    addChild(h, k);
+    o = objectOf(k) as unknown as Record<string, unknown>;
+    if (props == null) return;
+    // (a name the class does not have would be set on the object and read by nothing: refused, naming it)
+    wrong = Object.keys(props).find((n) => !(n in o));
+    if (wrong !== undefined) { discard(k); return; }
+    creatingProps(k, () => { for (const [n, v] of Object.entries(props)) o[n] = v; });
+  });
+  if (wrong !== undefined) throw new DeclareError(`createView: ${tag} has no attribute '${wrong}'`);
+  if (handleOf(o) !== k) return o;                 // (its own `onInit` took it down)
   // A role given here, not by the class, is the one contract the compiler could not see: checked
   // now, in the compiler's words (a11y-roles.ts), and reported: the view is made either way, as a
   // production build, which leaves the check out with the table, makes it
@@ -741,7 +747,8 @@ export function createView(h: Handle, tag: string, props?: Record<string, unknow
     const gaps = contractGaps(role, (n) => n in props || t.written.has(n) || t.rules.some((r) => r.attr === n), (m) => typeof o[m] === "function");
     if (gaps.length > 0) console.error(`[Declare] createView: ${contractMessage(tag, role, gaps)}`);
   }
-  if (shown(h)) realize(k, null);
+  // (drawing it is the engine's: what it reads of the view to do so is no read of the handler's)
+  if (shown(h)) outsideMethods(() => realize(k, null));
   return o;
 }
 
@@ -830,6 +837,10 @@ whenShown((h) => {
   if (host !== undefined && GUESTS.has(h) && shown(host)) RD.travelWith?.(h, host);
 });
 forgetIn(GUESTS);
+/** What a guest paints in when its host has gone: nothing, until it is sent elsewhere. (The host's
+ *  handle is the next view's to take: kept, the guest would show in a view it was never given.) */
+const NOWHERE_TO_PAINT: Handle = -2;
+onForget((h) => { if (GUESTS.size > 0) for (const g of GUESTS) if (PAINTS_IN[g] === h) PAINTS_IN[g] = NOWHERE_TO_PAINT; });
 
 /** A scroller's host side: each axis it scrolls mirrors the host's offset into the view, and the
  *  user's scroll, start to finish, into `userScrolling` (a write from outside a settle starts one). */

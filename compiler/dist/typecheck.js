@@ -996,6 +996,9 @@ const THEME_TOKEN_ALIASES = {
 function themeTokenMiss(name, tsGuess) {
     const alias = Object.hasOwn(THEME_TOKEN_ALIASES, name) ? THEME_TOKEN_ALIASES[name] : null;
     const longer = extensionsOf(name, THEME_TOKENS);
+    // (declared by a theme of the program's own, and read where another may be in force)
+    if (THEME_TOKENS.includes(name))
+        return `'${name}' is a token of a theme class of this program, but not of every theme that can be in force where this is read — give it to the theme they share, or read it only under that one`;
     const near = nearestName(name, THEME_TOKENS)
         ?? (alias !== null && THEME_TOKENS.includes(alias) ? alias : null)
         ?? (longer.length === 1 ? longer[0] : null)
@@ -1065,6 +1068,8 @@ class CaseEmitter {
     bodyClass = new Map();
     uses = new Map();
     found = new Map();
+    /** The program's App. */
+    rootOf = null;
     addDecl(name, ts) {
         if (ts === null || ts === "unknown")
             return;
@@ -1075,6 +1080,7 @@ class CaseEmitter {
     }
     /** Before the walk: each setting of a name read with `@` checked untyped, and where each class is used. */
     prepare(classes, root) {
+        this.rootOf = root;
         for (const c of classes) {
             this.classDecl.set(c.name, { body: c.body, base: c.base ?? null });
             this.bodyClass.set(c.body, c.name);
@@ -1222,6 +1228,17 @@ class CaseEmitter {
                 else
                     for (const x of f)
                         out.add(x);
+            }
+        }
+        // (used nowhere yet: as if it were used in the App, under what the App gives)
+        if (!any && this.rootOf !== null) {
+            const r = this.setterAt(this.rootOf, name);
+            if (r !== null && !r.derived)
+                for (const t of r.types)
+                    out.add(t);
+            if (out.size > 0) {
+                this.found.set(key, out);
+                return out;
             }
         }
         const res = !any || none ? (out.size === 0 ? null : this.withDeclared(out, name)) : out;

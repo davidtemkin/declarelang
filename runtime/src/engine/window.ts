@@ -484,7 +484,8 @@ function apply(w: Win, arr: readonly unknown[], sc: Handle, y: number, viewH: nu
   w.jumping = HAS_FRAMES && t - w.jumpedAt < JUMP_QUIET;
   w.lastL = l;
   const L = w.ledger;
-  const first = L.indexAt(Math.max(0, l));
+  // (a row with less than half a pixel in view, the browser's offset being whole pixels, is not in view)
+  const first = L.indexAt(Math.max(0, l + 0.5));
   let from = L.indexAt(Math.max(0, l - viewH * (w.travel < 0 ? 1 : 0.5)));
   let to = Math.min(n, L.indexAt(Math.max(0, l + viewH * (w.travel > 0 ? 2 : 1.5))) + 1);
   w.limit = n;
@@ -500,7 +501,7 @@ function apply(w: Win, arr: readonly unknown[], sc: Handle, y: number, viewH: nu
   w.to = to;
   const wasFrom = w.inViewFrom, wasTo = w.inViewTo;
   w.inViewFrom = n === 0 ? 0 : Math.min(first, n - 1);
-  w.inViewTo = n === 0 ? -1 : Math.min(L.indexAt(Math.max(0, l + viewH)), n - 1);
+  w.inViewTo = n === 0 ? -1 : Math.min(L.indexAt(Math.max(0, l + viewH - 0.5)), n - 1);
   const edgeMoved = w.inViewEdge !== l + viewH;
   w.inViewEdge = l + viewH;
   if ((w.inViewFrom !== wasFrom || w.inViewTo !== wasTo || edgeMoved) && w.inViewCell >= 0) touchCell(w.inViewCell);

@@ -21,4 +21,9 @@ The muted text color, so the window in front is the one whose title stands out.
 
 include [ "theme.declare" ]
 
-class SanFrancisco extends Theme [ windowInactiveTitleTextColor = { colorTextMuted } ]
+class SanFrancisco extends Theme [ windowInactiveTitleTextColor = { colorTextMuted },
+
+    // in dark mode a prompt is dimmer than secondary text, which is close to what is typed
+
+    sanFranciscoDark: State [ applied = { appearance == "dark" }, textInputPlaceholderColor = { contrast == "more" ? colorTextMuted : 0x7F909C } ]
+    ]

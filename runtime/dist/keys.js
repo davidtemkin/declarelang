@@ -344,7 +344,7 @@ export class KeysService {
             h.program = ORPHAN;
             const up = { ...h.e, repeat: false };
             for (const fn of this.reached(this.upHandlers, was))
-                if (this.upHandlers.get(fn) !== null)
+                if (this.upHandlers.has(fn) && this.upHandlers.get(fn) !== null)
                     fn(up);
             for (const c of this.chords)
                 if (c.active && c.codes.has(code))
@@ -522,8 +522,10 @@ export class KeysService {
         const program = e.repeat && prev !== undefined ? prev.program : now;
         this.claimedAtDispatch = this.navClaimed();
         this.heldKeys.set(e.code, { e, program, owned: this.claimedAtDispatch });
+        // (one an earlier one has just taken out hears no more; the rest still do)
         for (const h of this.reached(this.downHandlers, program, e))
-            h(e);
+            if (this.downHandlers.has(h))
+                h(e);
         for (const c of this.chords) {
             if (!c.active && this.allHeld(c.codes)) {
                 c.active = true;
@@ -596,7 +598,8 @@ export class KeysService {
         // from was released to its program already, and reaches only the runtime
         const program = h0 !== undefined ? h0.program : PROGRAMS !== null ? PROGRAMS.keyboardProgram() : null;
         for (const h of this.reached(this.upHandlers, program, e))
-            h(e);
+            if (this.upHandlers.has(h))
+                h(e);
         for (const c of this.chords) {
             if (c.active && !this.allHeld(c.codes))
                 c.active = false;

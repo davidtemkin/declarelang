@@ -34,11 +34,18 @@ import { read, value, write, settledValue } from "./values.js";
 import { addInternalRule } from "./rules.js";
 import { objectOf } from "./objects.js";
 import { RD } from "./host.js";
-import { afterSettle, untracked } from "../reactive.js";
+import { afterSettle, settleIfIdle, untracked } from "../reactive.js";
 import { draggingView } from "../drag-autoscroll.js";
 import { insetSides } from "../value.js";
 const STATE = new Map();
 forgetIn(STATE);
+/** How long after a pane was sent to its end, or last followed it, the end may still move as rows are measured. */
+const END_SETTLES = 250;
+const clock = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
+const nextFrame = (f) => { const raf = globalThis.requestAnimationFrame; if (typeof raf === "function")
+    raf(f);
+else
+    setTimeout(f, 16); };
 const END_SLOP = 4; // "at the end" within this many pixels
 const num = (h, a) => Number(read(h, a)) || 0;
 const isView = (h) => h >= 0 && alive(h) && tmplOf[h]?.cls.family === "view";
@@ -144,7 +151,7 @@ export function provideScrollPut(f) { putScrollY = f; }
 export function installScrollAnchor(s) {
     if (STATE.has(s))
         return;
-    const st = { view: -1, top: 0, vis: 0, atEnd: false, wantEnd: false, wantY: null, opened: false, held: false, endY: null, corrected: null };
+    const st = { view: -1, top: 0, vis: 0, atEnd: false, wantEnd: false, wantY: null, opened: false, held: false, endY: null, gone: 0, corrected: null };
     STATE.set(s, st);
     const mode = () => String(read(s, "scrollAnchor") ?? "content");
     const repick = () => {
@@ -202,6 +209,26 @@ export function installScrollAnchor(s) {
             afterSettle(repick);
         });
     });
+    // (the browser takes an offset only as far as the content it has laid out: what this settle grew, it
+    // reaches in the next frame or two: asked for until the end has stopped moving)
+    let asked = false;
+    const again = () => {
+        if (asked)
+            return;
+        asked = true;
+        nextFrame(() => {
+            asked = false;
+            if (!alive(s) || STATE.get(s) !== st || !sentToEnd(st) || value(s, "userScrolling") === true)
+                return;
+            const end = Math.max(0, (Number(value(s, "contentHeight")) || 0) - (Number(value(s, "height")) || 0));
+            // (asked again even where the program's own offset is there already: the browser's may not be)
+            st.corrected = end;
+            write(s, "scrollY", end);
+            putScrollY(s, end);
+            again();
+            settleIfIdle();
+        });
+    };
     // THE CONTENT MOVED: where does the kept view sit now, and is the pane still where its mode says
     // it should be?
     addInternalRule(s, () => {
@@ -251,6 +278,19 @@ export function installScrollAnchor(s) {
                         return;
                     }
                 }
+                // SENT TO ITS END, a pane whose rows are measured as they arrive there finds the end further on:
+                // it goes with it until they have all said how tall they are
+                if (st.gone > 0) {
+                    if (scrolling || clock() > st.gone)
+                        st.gone = 0;
+                    else {
+                        st.gone = clock() + END_SETTLES;
+                        correct(s, ch - hh, st);
+                        again();
+                        repick();
+                        return;
+                    }
+                }
                 if (st.view < 0 || !alive(st.view)) {
                     repick();
                     return;
@@ -275,30 +315,38 @@ export function installScrollAnchor(s) {
     });
     afterSettle(repick);
 }
-/** An end pane held at its end: the anchor puts it at the new end whenever the content moves, so
+/** A content pane the program has just sent to its end, whose rows there are still being measured. */
+const sentToEnd = (st) => st.gone > 0 && clock() <= st.gone;
+/** An end pane held at its end, or a pane just sent to it: the anchor puts it at the new end whenever the content moves, so
  *  nothing inside it compensates the offset as well (window.ts' estimate corrections stand down). */
 export function heldAtEnd(s) {
     const st = STATE.get(s);
-    return st !== undefined && (st.atEnd || st.wantEnd) && value(s, "scrollAnchor") === "end";
+    return st !== undefined && (sentToEnd(st) || ((st.atEnd || st.wantEnd) && value(s, "scrollAnchor") === "end"));
 }
 /** An end pane whose reader is at its end, whatever its offset says this moment: not opened yet
  *  (the anchor opens it at its end), or still where the anchor last put it. A windowed list inside
  *  reads its rows there, not at the offset the pane is about to leave. */
 export function readsAtEnd(s) {
     const st = STATE.get(s);
-    if (st === undefined || st.held || value(s, "scrollAnchor") !== "end")
+    if (st === undefined || st.held)
+        return false;
+    if (sentToEnd(st))
+        return true;
+    if (value(s, "scrollAnchor") !== "end")
         return false;
     return !st.opened || (st.atEnd && st.endY !== null && Math.abs((Number(value(s, "scrollY")) || 0) - st.endY) < 0.5);
 }
 /** A program request: to the far end, it is travelling — an end pane keeps following while it gets
  *  there (and a pane already there has arrived); past the end of the content as it is now, it waits
  *  for the content to reach it; anything later supersedes either (classes/view.ts scrollTo). */
-export function noteScrollRequest(s, y) {
+export function noteScrollRequest(s, y, glides = false) {
     REQUESTS.set(s, requestsOf(s) + 1);
     const st = STATE.get(s);
     if (st === undefined)
         return;
     const toEnd = y === Infinity;
+    // (one that glides there is on its way, not there)
+    st.gone = toEnd && !glides && value(s, "scrollAnchor") !== "end" ? clock() + END_SETTLES : 0;
     st.wantY = null;
     // the program has chosen a new place: the view kept from before it is let go, and the place is
     // re-picked where the request lands
