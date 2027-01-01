@@ -65,16 +65,14 @@ async function nodes(page) {
 }
 async function find(page, test, { timeout = 6000, what = "an element" } = {}) {
   const until = Date.now() + timeout;
-  const boxless = new Set();   // rows and cells found with nothing to press
   for (;;) {
-    const hit = (await nodes(page)).find((n) => test(n) && !boxless.has(n.role + "\n" + n.name));
-    if (hit) {
+    for (const hit of (await nodes(page)).filter(test)) {
       // the tree's node may be a text node inside the element that carries the role
       let h = await hit.elementHandle();
       if (h) h = (await h.evaluateHandle((e) => (e.nodeType === 1 ? e : e.parentElement))).asElement();
       // a grid's row or cell may be there for a screen reader alone, with no box to press: the button
       // inside it is what a person presses
-      if (h && ROW_ROLES.has(hit.role) && (await h.boundingBox().then((b) => b === null || b.width === 0 || b.height === 0, () => true))) { boxless.add(hit.role + "\n" + hit.name); continue; }
+      if (h && ROW_ROLES.has(hit.role) && (await h.boundingBox().then((b) => b === null || b.width === 0 || b.height === 0, () => true))) continue;
       if (process.env.DEBUG) console.error(`  found ${hit.role} "${hit.name}"`);
       if (h) return { node: hit, handle: h, again: () => find(page, test, { timeout, what }) };
     }

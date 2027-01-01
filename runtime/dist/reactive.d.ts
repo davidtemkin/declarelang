@@ -455,6 +455,7 @@ export declare function staleRules(): Array<{
  *  at displacement, attributes.ts own(): a read made on the newcomer's behalf
  *  must not become an edge of whatever rule happens to be running). */
 export declare function untracked<T>(fn: () => T): T;
+export declare function afterSettleAlways(fn: () => void): void;
 /** Run `fn` exactly once, at the close of the current settle — constraints
  *  quiescent, replication reconciled, layout placed, sizes derived, nothing
  *  painted yet (language §7: the settle is a microtask, ahead of the

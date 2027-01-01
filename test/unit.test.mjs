@@ -573,7 +573,7 @@ await test("a datapath { } that is a literal is refused in the source — no Dat
     const r = await compile(`App [ row: View [ datapath = { ${lit} }, Text [ text = "x" ] ] ]`);
     const e = (r.errors ?? []).find((x) => x.code === "DECLARE3006");
     assert.ok(e, lit);
-    assert.match(e.message, /a literal is in none/);
+    assert.match(e.message, /this value is in none/);
   }
   const ok = await compile(`App [ d: Dataset { { "rows": [ { "n": 1 } ] } }, row: View [ datapath = { [app.d.value][0] }, View [ datapath = :rows[], width = { :n } ] ] ]`);
   assert.equal((ok.errors ?? []).filter((x) => x.code === "DECLARE3006").length, 0, "an expression that starts with [ is not a literal");

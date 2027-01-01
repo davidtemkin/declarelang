@@ -4,8 +4,8 @@
  },
  "files": {
   "tools/internal/dev-build.mjs": "915cb97b33e2ef9f",
-  "tools/declarec.mjs": "f3784ceb76668401",
-  "tools/internal/error-codes.mjs": "94bbba36608d97dc",
+  "tools/declarec.mjs": "a943e2dfaf61c0dd",
+  "tools/internal/error-codes.mjs": "451d429134f8b8a2",
   "compiler/src/capabilities.ts": "3e30f0bfa17e74f2",
   "runtime/src/stand-in.ts": "2f0c266d9b662f85",
   "runtime/src/hydrate.ts": "db938d4530aaf45e",

@@ -1509,6 +1509,18 @@ class CaseEmitter {
   /** `datapath = { … }` bodies that are LITERALS (typecheckBodies reports them). */
   readonly literalPaths: Pos[] = [];
 
+  /** Does a datapath's body only name an attribute of the program's that is declared holding a
+   *  plain list or record (`datapath = { app.items }`, `items: any[] = { [ … ] }`)? Asked where
+   *  the tree is in hand up to the App. */
+  private namesPlainList(src: string, levels: readonly Element[], classBody: boolean): boolean {
+    // (names are resolved by now: `app.items` reads `this.$root.items`)
+    const m = /^\s*(this\.\$root|this)\s*\.\s*([A-Za-z_]\w*)\s*$/.exec(src);
+    if (m === null || classBody) return false;
+    const at = m[1] === "this" ? levels.slice(0, 1) : levels.slice(-1);
+    const d = at.map((el) => el.decls.find((x) => x.name === m[2])).find((x) => x !== undefined);
+    return d !== undefined && d.def !== null && (d.def.kind === "list" || (d.def.kind === "code" && isFreshValue(d.def.src)));
+  }
+
   walkElement(el: Element, ancestors: readonly Element[], classBody: boolean): void {
     const levels = [el, ...ancestors];
     // A State placed in a tree is transparent where the runtime runs its
@@ -1526,7 +1538,7 @@ class CaseEmitter {
         this.emit(a.value.src, a.value.pos, a.name, tsSlotType(this.schemas, ancestors[0].tag, a.name), ancestors, true, [], classBody, a.value);
         continue;
       }
-      if (a.value.kind === "code" && a.name === "datapath" && isLiteralExpression(a.value.src)) this.literalPaths.push(a.value.pos);
+      if (a.value.kind === "code" && a.name === "datapath" && (isFreshValue(a.value.src) || this.namesPlainList(a.value.src, levels, classBody))) this.literalPaths.push(a.value.pos);
       if (a.value.kind === "code") {
         // THE PRODUCER'S WALL (typed data, 2026-09-02): on a schema'd derived
         // dataset, `contents` is checked against the DOCUMENT type — the
@@ -1786,6 +1798,18 @@ const LIB_FILE = "lib.es2022.d.ts";
  *  number, a boolean, or a template with nothing interpolated (parentheses
  *  unwrapped)? Parsed, not pattern-matched: `[app.d.value][0]` is an element
  *  access, not a literal. */
+/** A value made as it is written, which no Dataset can hold: a literal list or record, or a list
+ *  made from another (`rows.filter(…)`). */
+function isFreshValue(src: string): boolean {
+  if (isLiteralExpression(src)) return true;
+  const sf = ts.createSourceFile("e.ts", `(${src}\n)`, ts.ScriptTarget.ES2022, false);
+  const st = sf.statements[0];
+  let e: import("typescript").Expression | null = st !== undefined && ts.isExpressionStatement(st) && sf.statements.length === 1 ? st.expression : null;
+  while (e !== null && ts.isParenthesizedExpression(e)) e = e.expression;
+  return e !== null && ts.isCallExpression(e) && ts.isPropertyAccessExpression(e.expression) && /^(map|filter|flatMap)$/.test(e.expression.name.text)
+    && e.arguments.length > 0 && ts.isArrowFunction(e.arguments[0]);
+}
+
 function isLiteralExpression(src: string): boolean {
   const sf = ts.createSourceFile("literal.ts", `(${src}\n)`, ts.ScriptTarget.ES2022, false);
   const st = sf.statements[0];

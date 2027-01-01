@@ -1,7 +1,7 @@
 {
  "meta": {
   "version": 1,
-  "buildId": "9456e42c889d",
+  "buildId": "85d151f221b5",
   "note": "The documentation model for tools, read from disk: declare-help, the link check, the eval harness, and any agent. It holds the reference by name (a class lists its members as ids to look up there), the spine, the types, the tenets and the guide's list. The docs app and the desktop read files of their own, written in the same pass: apps/docs/docs-index.json and pages/, which also hold the language forms, and apps/desktop/docs-tree.json.",
   "pipeline": {
    "assembledFrom": [
@@ -7934,6 +7934,270 @@
     "message": "[Declare] island '…': no such program (…)",
     "at": "host-client.js:98"
    },
+   "E0156F6": {
+    "message": "[Declare] app.postToHost(\"…\"): no host is listening (an island, or a page that passed boot({ onPost })) — message dropped",
+    "at": "app.ts:279"
+   },
+   "E6D26FF": {
+    "message": "a Dataset needs data — a JSON body '{ … }' or a derived 'contents = { … }'",
+    "at": "dataset.ts:70"
+   },
+   "EF8A192": {
+    "message": "…: its { } body is not JSON — …",
+    "at": "dataset.ts:74"
+   },
+   "EBDD8CF": {
+    "message": "…: the embedded data does not match the schema — …",
+    "at": "dataset.ts:77"
+   },
+   "ECB8526": {
+    "message": "[Declare] …: its source keeps turning back to \"…\", whose load failed — a source that reads the Image's own \\`failed\\` (\\`source = { failed ? other : url }\\`) clears it by moving away, so it turns back again. It now holds \"…\". \\`failed\\` speaks about the current source: put the other picture under this one instead (\\`Image [ source = other ]\\`, then this Image with \\`source = { url }\\` and \\`visible = { !this.failed }\\`)",
+    "at": "image.ts:114"
+   },
+   "ED91AB7": {
+    "message": "[Declare] app.hostProvided(\"…\"): … does not list '…' in its provides (…)",
+    "at": "island.ts:83"
+   },
+   "EA29774": {
+    "message": "[Declare] ….post(\"…\"): no tenant linked — message dropped",
+    "at": "island.ts:111"
+   },
+   "E8DF240": {
+    "message": "… declares no place() — a layout IS its place(): declare it and return one box per child of laid(), aligned by index",
+    "at": "layout.ts:102"
+   },
+   "E66D28B": {
+    "message": "[Declare] … and … both keep their data under storageKey \"…\" — each will write over the other; give each a key of its own",
+    "at": "local-storage.ts:94"
+   },
+   "E803CC8": {
+    "message": "what is kept does not match the schema — …",
+    "at": "local-storage.ts:131"
+   },
+   "E3854DA": {
+    "message": "[Declare] …: \"…\" is kept as one item, since record … … of another`} — each change writes the whole list, and one made in another window replaces it. Give each record an id of its own.",
+    "at": "local-storage.ts:283"
+   },
+   "EBAABF3": {
+    "message": "[Declare] …: a change made in another window can't be used here, and is passed over — …",
+    "at": "local-storage.ts:402"
+   },
+   "E020D97": {
+    "message": "[Declare] onError on … threw: …",
+    "at": "data.ts:1383"
+   },
+   "E1E74D3": {
+    "message": "what is kept is not in a form this version reads",
+    "at": "local-storage.ts:484"
+   },
+   "EB15708": {
+    "message": "a … keeps a dataset's data — write 'storage: … [ … ]' in the Dataset or DataSource it keeps",
+    "at": "local-storage.ts:521"
+   },
+   "EBBC0B9": {
+    "message": "a Dataset with 'contents = { … }' is worked out afresh from other data, so there is nothing of its own to keep — put the storage on the dataset it reads",
+    "at": "local-storage.ts:522"
+   },
+   "E32C681": {
+    "message": "[Declare] …: …",
+    "at": "rich-text.ts:168"
+   },
+   "EEE803A": {
+    "message": "a State's child is one view, not a list ('…' replicates)",
+    "at": "state.ts:234"
+   },
+   "E2886BA": {
+    "message": "….applied is bound by a constraint — a state is gated by { } OR driven by the verbs, not both; change what the gate reads instead of calling …()",
+    "at": "state.ts:333"
+   },
+   "EC66990": {
+    "message": "[Declare] … on … threw: …",
+    "at": "objects.ts:547"
+   },
+   "E544544": {
+    "message": "send(…) on a socket that is not open — nothing was sent (gate on .open, or send from onOpen)",
+    "at": "streams.ts:280"
+   },
+   "ED9BF6E": {
+    "message": "[Declare] … threw: …",
+    "at": "reactive.ts:325"
+   },
+   "E473C92": {
+    "message": "\\`running\\` is constrained, so it starts again the next time what that constraint reads changes",
+    "at": "time.ts:189"
+   },
+   "E3DDF2B": {
+    "message": "set running = true to restart it",
+    "at": "time.ts:190"
+   },
+   "EAB5253": {
+    "message": "[Declare] … stopped — onTick threw … ticks in a row; …",
+    "at": "time.ts:191"
+   },
+   "EC7FA76": {
+    "message": "… already arranges a … — one strategy per view",
+    "at": "view.ts:465"
+   },
+   "E5937F8": {
+    "message": "….layout: a layout is set as the view's own \\`layout:\\` member — write null to stop it arranging",
+    "at": "view.ts:466"
+   },
+   "E358B4B": {
+    "message": "createView: … has no attribute '…'",
+    "at": "view.ts:738"
+   },
+   "EECB3E0": {
+    "message": "[Declare] createView: …",
+    "at": "view.ts:748"
+   },
+   "E087B8C": {
+    "message": "adjusted(): there is no theme here to adjust",
+    "at": "adjust.ts:55"
+   },
+   "EF4EB0B": {
+    "message": "createView(\"…\"): no program is running here",
+    "at": "boot.ts:72"
+   },
+   "E9F7E34": {
+    "message": "a view literal needs a program running here",
+    "at": "boot.ts:90"
+   },
+   "E3EB57D": {
+    "message": "this program has a script written for … (script [ host = …]`} ]) — it does not run on …",
+    "at": "boot.ts:169"
+   },
+   "E846C40": {
+    "message": "a program's root must be 'App [ … ]'",
+    "at": "boot.ts:178"
+   },
+   "EC5E7D2": {
+    "message": "….… = …%: the root has no parent for a percent to resolve against",
+    "at": "boot.ts:180"
+   },
+   "E8DE3F9": {
+    "message": "[Declare] … moved while pressed (the layout changed during the press, often a field losing focus); the press was carried to it — keep a pressed control in place",
+    "at": "input.ts:210"
+   },
+   "EA09421": {
+    "message": "Inspect: no subject app is attached",
+    "at": "inspect-service.ts:39"
+   },
+   "E178C75": {
+    "message": "[Declare] island '…': this page has no way to find an island's program",
+    "at": "islands.ts:54"
+   },
+   "E342AEF": {
+    "message": "[Declare] island '…' names a program this program does not declare — a build compiles the programs its islands name as literals; a computed name is declared at the top of the program: ship [ islands = [\"…\"] ]",
+    "at": "islands.ts:55"
+   },
+   "EF78965": {
+    "message": "[Declare] island '…' failed to render",
+    "at": "islands.ts:143"
+   },
+   "E3F04B2": {
+    "message": "[Declare] island '…' failed to load",
+    "at": "islands.ts:175"
+   },
+   "E160ED9": {
+    "message": "…: no class named '…' — declare the class, include its library, or keep it with 'use [ … ]'",
+    "at": "lower.ts:67"
+   },
+   "EF0E60C": {
+    "message": "class … extends itself, through …",
+    "at": "lower.ts:105"
+   },
+   "EDAE57F": {
+    "message": "class … extends '…', which is no class",
+    "at": "lower.ts:111"
+   },
+   "E298AE2": {
+    "message": "unknown class '…'",
+    "at": "lower.ts:190"
+   },
+   "ECBF1B8": {
+    "message": "….…: '…' is runtime plumbing (a $-member) — choose another name",
+    "at": "lower.ts:215"
+   },
+   "E067112": {
+    "message": "….…: '…' is a built-in field of the runtime …, not a method — a method may not take its name",
+    "at": "lower.ts:218"
+   },
+   "E536F21": {
+    "message": "….…: '…' is a member of every object — choose another name",
+    "at": "lower.ts:219"
+   },
+   "E523EAE": {
+    "message": "….…: …",
+    "at": "lower.ts:224"
+   },
+   "EC716D7": {
+    "message": "defaultPlacement = … — '…' has no child named '…' to place children into",
+    "at": "lower.ts:526"
+   },
+   "EBF2EBB": {
+    "message": "a fontFamily names family strings; a font object is reached in a { }",
+    "at": "lower.ts:599"
+   },
+   "EAC3FD7": {
+    "message": "….…: a state override is a value or a { }, not a data read",
+    "at": "lower.ts:640"
+   },
+   "E37707E": {
+    "message": "….… = { … } …",
+    "at": "check.ts:1868"
+   },
+   "EA525C4": {
+    "message": "a replicated child cannot be named — ':…[]' makes one instance per record, and '…' names one",
+    "at": "lower.ts:688"
+   },
+   "EF41E7C": {
+    "message": "….… …",
+    "at": "objects.ts:240"
+   },
+   "E619282": {
+    "message": "….… is read-only — it is computed from its declaration and cannot be assigned",
+    "at": "objects.ts:241"
+   },
+   "EBCFF33": {
+    "message": "….… is bound by a constraint (….…) — a direct write would be silently overwritten; change what the constraint reads instead",
+    "at": "objects.ts:246"
+   },
+   "EB6699B": {
+    "message": "[Declare] waypoint exceeds 64KB — a waypoint is coordinates in the session, not the session's data; derive the data from it instead (guide: URLs, links and history)",
+    "at": "page-location.ts:58"
+   },
+   "E898962": {
+    "message": "[Declare] data-declare-provide is not valid JSON — nothing provided: …",
+    "at": "page.ts:111"
+   },
+   "EA42282": {
+    "message": "…'s ….place() returned … boxes for … laid children — one box per child, by index",
+    "at": "place-pass.ts:98"
+   },
+   "E86C19C": {
+    "message": "….place() returned … — it returns its boxes, one per laid child, or { boxes, contentWidth } (contentHeight along a column) to say what its view holds",
+    "at": "place-pass.ts:133"
+   },
+   "E2B04D0": {
+    "message": "[Declare] building a replicated … instance (…) threw: …",
+    "at": "rules.ts:360"
+   },
+   "E160301": {
+    "message": "[Declare] a handler read ….… after its writes and got …, the platform's last answer; once the writes landed it was …. To act on where things ended up, read it in afterSettle (declare.md §5).",
+    "at": "rules.ts:888"
+   },
+   "EB0B628": {
+    "message": "[Declare] …'s SimpleLayout cannot align by baseline along a column — baselines align a row",
+    "at": "stack-pass.ts:369"
+   },
+   "E78CEDD": {
+    "message": "[Declare] … was asked for while a formula ran. A formula computes a value and changes nothing; it is not done. Do it in a handler.",
+    "at": "values.ts:321"
+   },
+   "E721437": {
+    "message": "[Declare] … was assigned while a formula ran. A formula computes a value and changes nothing; the assignment is dropped. Assign it in a handler.",
+    "at": "values.ts:332"
+   },
    "E4FF26C": {
     "message": "[Declare] a … threw during its frame and was removed from the clock: …",
     "at": "animate.ts:234"
@@ -8010,9 +8274,9 @@
     "message": "'…' needs its type — write 'draw(…: DrawContext)'",
     "at": "check.ts:302"
    },
-   "E2E669C": {
-    "message": "… cannot replicate — ':…).path}[]' makes many instances; put it on a child element (or a use site)",
-    "at": "check.ts:339"
+   "EE2B94E": {
+    "message": "… cannot replicate — ':…[]' makes many instances; put it on a child element (or a use site)",
+    "at": "check.js:336"
    },
    "E0E6E45": {
     "message": "'…: [ … ]' is a class-keyed entry — no declaration admits one",
@@ -8102,17 +8366,17 @@
     "message": "….…: a bare list holds plain values — numbers, strings, booleans, null, colors. For anything computed, write the whole list as a { } constraint",
     "at": "check.ts:647"
    },
-   "E9B57F6": {
-    "message": "'exists' and a list ('datapath = :…).path}[]') are on one … — 'exists' makes one view or none. To show or hide the whole list, put 'exists' on a view around it; to leave out some of its records, give it only those (a Dataset [ contents = { … } ] that filters them)",
-    "at": "check.ts:668"
+   "E90159D": {
+    "message": "'exists' and a list ('datapath = :…[]') are on one … — 'exists' makes one view or none. To show or hide the whole list, put 'exists' on a view around it; to leave out some of its records, give it only those (a Dataset [ contents = { … } ] that filters them)",
+    "at": "check.js:646"
    },
-   "E74417A": {
-    "message": "a replicated child cannot be named — ':…).path}[]' makes one instance per record, and '…' can only name one; reach the instances through their data",
-    "at": "check.ts:674"
+   "EB3EBF7": {
+    "message": "a replicated child cannot be named — ':…[]' makes one instance per record, and '…' can only name one; reach the instances through their data",
+    "at": "check.js:649"
    },
-   "E2498E6": {
-    "message": "a … cannot replicate — ':…).path}[]' makes one instance per record, and only a view replicates; a model class stands on ONE record ('datapath = :…).path}[0]', or a { } yielding the place)",
-    "at": "check.ts:682"
+   "ECF8D5F": {
+    "message": "a … cannot replicate — ':…[]' makes one instance per record, and only a view replicates; a model class stands on ONE record ('datapath = :…[0]', or a { } yielding the place)",
+    "at": "check.js:654"
    },
    "E45368A": {
     "message": "….… is a … — '…: … [ … ]'",
@@ -8282,10 +8546,6 @@
     "message": "… has no '…' — …",
     "at": "check.ts:1855"
    },
-   "E37707E": {
-    "message": "….… = { … } …",
-    "at": "check.ts:1868"
-   },
    "E1E0305": {
     "message": "….… = :…: a provided value is a plain value or a { }, not a datapath",
     "at": "check.ts:1872"
@@ -8318,9 +8578,9 @@
     "message": "datapath = :… — a cursor is ONE place; …. Read it as a value, or replicate over it: datapath = :…[]",
     "at": "check.ts:1990"
    },
-   "E3C4A8C": {
-    "message": "….… = …).align}: the position literals center | end are legal on x and y only — a size wants a number or a percent (width = 100%)",
-    "at": "check.ts:2002"
+   "E0D13BE": {
+    "message": "….… = …: the position literals center | end are legal on x and y only — a size wants a number or a percent (width = 100%)",
+    "at": "check.js:1897"
    },
    "EFAB76E": {
     "message": "….… expects …, got ……",
@@ -8462,33 +8722,29 @@
     "message": "the reply from … could not be read (…) — the request itself was carried out",
     "at": "data.ts:1373"
    },
-   "E020D97": {
-    "message": "[Declare] onError on … threw: …",
-    "at": "data.ts:1383"
-   },
    "EB24383": {
     "message": "[Declare] … was removed while its … was in flight — the request may still be carried out, but its answer is lost: onLoad and onError will not run. Keep a write's source where it outlives what it sends from (a sheet, a screen).",
     "at": "data.ts:1434"
    },
    "E359942": {
     "message": "…: a datapath is a place in a dataset — got … (point at an object or array; read leaf fields with :path)",
-    "at": "data.ts:1510"
+    "at": "data.ts:1502"
    },
    "E06FC67": {
     "message": "…: this value belongs to no Dataset/DataSource — a cursor can only point into declared data. For records you compute, derive a Dataset beside the view — 'items: Dataset [ contents = { … } ]' — and point at it: 'datapath = { this.items.value }'",
-    "at": "data.ts:1516"
+    "at": "data.ts:1508"
    },
    "EFD2DDD": {
     "message": "…: this value is no longer anywhere in its dataset",
-    "at": "data.ts:1533"
+    "at": "data.ts:1547"
    },
    "E6BE3C0": {
     "message": "'…' refuses this … — … computes its value with contents, and this part was made by that computation, not taken from a source; the next recompute would replace it. Write the source dataset instead (what a row needs beyond its record, compute in the row)",
-    "at": "data.ts:1563"
+    "at": "data.ts:1577"
    },
    "E4BEB70": {
     "message": "'…' refuses this … — the record … holds is no longer in …",
-    "at": "data.ts:1570"
+    "at": "data.ts:1584"
    },
    "E3F233B": {
     "message": "[Declare] a mask stencil on the DOM renderer must be an Image or a view with draw() — its alpha is what CSS mask-image can take; other stencils mask on the canvas and Mac renderers only.",
@@ -8648,35 +8904,31 @@
    },
    "E930EEF": {
     "message": "…: the checker is not aboard this production build — the program was checked at compile time (declarec --debug keeps the checker)",
-    "at": "errors.ts:337"
+    "at": "errors.ts:338"
    },
    "E0EC00E": {
     "message": "…: the inspector is not aboard this production build (declarec --debug keeps it)",
-    "at": "errors.ts:338"
-   },
-   "EC2B4AC": {
-    "message": "…: the introspection bridge is not aboard this production build (declarec --debug keeps it)",
     "at": "errors.ts:339"
    },
    "E2769D5": {
     "message": "…: not aboard this production build — the program's source names it nowhere, so the build left it out (a name assembled at runtime is not seen — write it in the source)",
-    "at": "errors.ts:340"
+    "at": "errors.ts:341"
    },
    "E49F776": {
     "message": "…: path selectors are not aboard this build (the program declared none at compile time — rebuild)",
-    "at": "errors.ts:341"
+    "at": "errors.ts:342"
    },
    "E5530EA": {
     "message": "… declares no baseline — … [ align = baseline ] aligns children by the baseline each declares; declare 'baseline: number = { <label>.y + <label>.baseline }' on …, or align by start | center | end.",
-    "at": "errors.ts:351"
+    "at": "errors.ts:352"
    },
    "E2F094B": {
     "message": "… [ axis = y, align = baseline ] — baseline aligns a ROW; a stack has no line, so its cross axis (x) takes start | center | end.",
-    "at": "errors.ts:357"
+    "at": "errors.ts:358"
    },
    "EF4C58E": {
     "message": "a Stroke on all four sides (Stroke(width, color), drawn inside the box), four of them — [top, right, bottom, left] clockwise from the top, null for a bare side — or null for no border at all",
-    "at": "errors.ts:388"
+    "at": "errors.ts:389"
    },
    "EC02F87": {
     "message": "… — inside { } a color is a string or a number: write \"…\" (or …), not a bare …",
@@ -9110,9 +9362,9 @@
     "message": "… (line …) is missing its closing ']' — a … is declared at the top level, so close … before it",
     "at": "parser.ts:1281"
    },
-   "E565747": {
-    "message": "a list written bare holds literals only, and '…).name}……' reads a value — write the whole list in braces: { [ … ] }",
-    "at": "parser.ts:1383"
+   "EBF8EAA": {
+    "message": "a list written bare holds literals only, and '………' reads a value — write the whole list in braces: { [ … ] }",
+    "at": "parser.js:1158"
    },
    "E04A326": {
     "message": "'…(' — a schema declares shape, not behavior: no methods, no handlers. Methods live on classes; a record's derived values live in { } constraints that read its fields",
@@ -9330,85 +9582,81 @@
     "message": "kernel: out of rules — the program exceeds the runtime's rule capacity",
     "at": "reactive.ts:307"
    },
-   "ED9BF6E": {
-    "message": "[Declare] … threw: …",
-    "at": "reactive.ts:325"
-   },
    "E8612CE": {
     "message": "[Declare] …… threw: …",
     "at": "reactive.ts:389"
    },
    "E31FF2C": {
     "message": "constraint cycle: … re-evaluated … times in one settle — it (transitively) depends on its own output…` : \"\"}",
-    "at": "reactive.ts:436"
+    "at": "reactive.ts:437"
    },
    "E22F953": {
     "message": "constraint cycle: these values kept changing each other and never settled — …. (…, which reads them, reached the limit of … runs in one settle.)",
-    "at": "reactive.ts:449"
+    "at": "reactive.ts:450"
    },
    "E05055F": {
     "message": "constraint cycle: ……)` : \"\"} re-evaluated … times in one settle — it (transitively) depends on its own output…` : \"\"}",
-    "at": "reactive.ts:450"
+    "at": "reactive.ts:451"
    },
    "E3C0F6D": {
     "message": "afterSettle: steps kept one settle going for … rounds — a step (transitively) registers itself again",
-    "at": "reactive.ts:457"
+    "at": "reactive.ts:458"
    },
    "EE00CFC": {
     "message": "onChange: change handlers kept one settle going for … rounds — …: what a handler assigns keeps changing what it tracks. The settle stopped; what was assigned so far stands",
-    "at": "reactive.ts:458"
+    "at": "reactive.ts:459"
    },
    "E7B03FB": {
     "message": "kernel: settle failed (…) at …`}",
-    "at": "reactive.ts:460"
+    "at": "reactive.ts:461"
    },
    "E641483": {
     "message": "the kernel rides alongside the bundle as …, and this page has no origin to fetch it from (…) — build with inlineKernel to compile the kernel into the bundle instead",
-    "at": "reactive.ts:548"
+    "at": "reactive.ts:549"
    },
    "E1D2613": {
     "message": "the kernel did not load: … answered … (it rides alongside the bundle — a deploy that copies only the .js files will miss it)",
-    "at": "reactive.ts:556"
+    "at": "reactive.ts:557"
    },
    "E747ADA": {
     "message": "the kernel at … arrived as … bytes, not the … it was built as — something between the file and here rewrote it (a host or proxy that \"fixes\" text assets: a trailing newline, a BOM, a re-encoding). Serve it verbatim, or build with inlineKernel.",
-    "at": "reactive.ts:570"
+    "at": "reactive.ts:571"
    },
    "E1A16AC": {
     "message": "the kernel at … is not a WebAssembly module (… bytes, starting …) — a proxy or host that rewrites text assets will have altered it",
-    "at": "reactive.ts:581"
+    "at": "reactive.ts:582"
    },
    "E05D8C1": {
     "message": "the kernel is not loaded yet — await kernelReady() before instantiating a program (this build fetches the kernel alongside the bundle)",
-    "at": "reactive.ts:595"
+    "at": "reactive.ts:596"
    },
    "E9CAC26": {
     "message": "this is the Mac host's runtime, and the host installed no kernel — the app's build is incomplete (mac-host/build.sh links the kernel; Bridge.swift installs it)",
-    "at": "reactive.ts:681"
+    "at": "reactive.ts:682"
    },
    "EFCF742": {
     "message": "the JavaScript kernel was asked for but is not loaded yet — await kernelReady() (a page: set globalThis.__declareKernelJS before boot and reload)",
-    "at": "reactive.ts:753"
+    "at": "reactive.ts:754"
    },
    "EC32436": {
     "message": "the kernel is not loaded — await kernelReady() before instantiating a program (…)",
-    "at": "reactive.ts:845"
+    "at": "reactive.ts:846"
    },
    "E57F1C9": {
     "message": "kernel: out of cells — the program exceeds the runtime's cell capacity",
-    "at": "reactive.ts:935"
+    "at": "reactive.ts:936"
    },
    "E9E8D8A": {
     "message": "…: a disposed constraint cannot run",
-    "at": "reactive.ts:1291"
+    "at": "reactive.ts:1292"
    },
    "E6BFAE9": {
     "message": "…: wire() after the constraint already ran",
-    "at": "reactive.ts:1317"
+    "at": "reactive.ts:1318"
    },
    "E9CD748": {
     "message": "kernel: settle failed (…)",
-    "at": "reactive.ts:1629"
+    "at": "reactive.ts:1637"
    },
    "E8EE23A": {
     "message": "scrollBehavior: …'s … is moved by … and by the scroll: one decides an attribute. Move one of them to a view inside …",
@@ -9442,9 +9690,9 @@
     "message": "'…: …' names no schema — …` : \"no schemas are declared\"} (a field's type is string | number | boolean | any, a schema name, a literal union, or a nested [ … ])",
     "at": "shape-resolve.ts:74"
    },
-   "EFA0CA6": {
-    "message": "… = …: '…' names no schema — …` : diag`declare one with 'schema Name [ … ]', or write the shape inline: schema = [ field: type, … ]`}",
-    "at": "shape-resolve.ts:104"
+   "ECEADFA": {
+    "message": "… = …: '…' names no schema — …` : diag `declare one with 'schema Name [ … ]', or write the shape inline: schema = [ field: type, … ]`}",
+    "at": "shape-resolve.js:88"
    },
    "E30557D": {
     "message": "HTTP … for … — …",
@@ -9485,6 +9733,34 @@
    "EA55149": {
     "message": "[Declare] a color attribute received … (a …) — a color is a number or a \"#RRGGBB\" string (a color name is read where the compile can see it). Nothing was painted.",
     "at": "value.ts:850"
+   },
+   "E2E669C": {
+    "message": "… cannot replicate — ':…).path}[]' makes many instances; put it on a child element (or a use site)",
+    "at": "check.ts:339"
+   },
+   "E9B57F6": {
+    "message": "'exists' and a list ('datapath = :…).path}[]') are on one … — 'exists' makes one view or none. To show or hide the whole list, put 'exists' on a view around it; to leave out some of its records, give it only those (a Dataset [ contents = { … } ] that filters them)",
+    "at": "check.ts:668"
+   },
+   "E74417A": {
+    "message": "a replicated child cannot be named — ':…).path}[]' makes one instance per record, and '…' can only name one; reach the instances through their data",
+    "at": "check.ts:674"
+   },
+   "E2498E6": {
+    "message": "a … cannot replicate — ':…).path}[]' makes one instance per record, and only a view replicates; a model class stands on ONE record ('datapath = :…).path}[0]', or a { } yielding the place)",
+    "at": "check.ts:682"
+   },
+   "E3C4A8C": {
+    "message": "….… = …).align}: the position literals center | end are legal on x and y only — a size wants a number or a percent (width = 100%)",
+    "at": "check.ts:2002"
+   },
+   "E565747": {
+    "message": "a list written bare holds literals only, and '…).name}……' reads a value — write the whole list in braces: { [ … ] }",
+    "at": "parser.ts:1383"
+   },
+   "EFA0CA6": {
+    "message": "… = …: '…' names no schema — …` : diag`declare one with 'schema Name [ … ]', or write the shape inline: schema = [ field: type, … ]`}",
+    "at": "shape-resolve.ts:104"
    }
   },
   "library": {

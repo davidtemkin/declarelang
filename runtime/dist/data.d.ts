@@ -287,6 +287,10 @@ export declare class DataSource extends Dataset {
      *  declaratively"): no document, so `loaded` drops; no request, no failure. */
     clear(): void;
 }
+/** What a `datapath = { … }` answered, which has to be in a dataset (or nothing yet): its rows are
+ *  written back there, and checked by its schema. A computed array or record is refused here, where
+ *  it is given, and not at the write that would have nowhere to land. */
+export declare function inDeclaredData(v: unknown, context: () => string): unknown;
 /** Turn a `datapath = { expr }` result into a place. The value must be a
  *  container that belongs to a dataset (its adoption tag says which, and
  *  where); the location is re-verified by navigation — registering a tracked

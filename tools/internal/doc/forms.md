@@ -672,7 +672,7 @@ compile time.
   > says: a Dataset needs data — a literal JSON body ('d: Dataset { … }'; one the program fills itself starts from its shape's empty form, such as '{ "rows": [] }') or a derived 'contents = { … }'
   > probe: App [ d: Dataset [ ] ]
 - A literal is not a place: a cursor points into declared data. Declare the records in a Dataset and point at its `.value`.
-  > says: a datapath is a place in declared data, and a literal is in none
+  > says: a datapath is a place in declared data, and this value is in none
   > probe: App [ v: View [ datapath = { { a: 1 } }, Text [ text = :a ] ] ]
 
 ### related

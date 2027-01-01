@@ -1514,6 +1514,25 @@ defineSlots(DataSource, {
     timeout: { def: 60 },
     failure: { def: "none" },
 });
+/** The tag of the dataset that holds `v`, a raw value; refused where none does. */
+function heldBy(v, context) {
+    if (!isContainer(v)) {
+        throw new DeclareError(`${context}: a datapath is a place in a dataset — got ${typeof v} (point at an object or array; read leaf fields with :path)`);
+    }
+    const tag = TAGS.get(v);
+    if (tag === undefined) {
+        throw new DeclareError(`${context}: this value belongs to no Dataset/DataSource — a cursor can only point into declared data. For records you compute, derive a Dataset beside the view — 'items: Dataset [ contents = { … } ]' — and point at it: 'datapath = { this.items.value }'`);
+    }
+    return tag;
+}
+/** What a `datapath = { … }` answered, which has to be in a dataset (or nothing yet): its rows are
+ *  written back there, and checked by its schema. A computed array or record is refused here, where
+ *  it is given, and not at the write that would have nowhere to land. */
+export function inDeclaredData(v, context) {
+    if (v !== null && v !== undefined && !inDataset(v))
+        heldBy(unwrapValue(v), context());
+    return v;
+}
 /** Turn a `datapath = { expr }` result into a place. The value must be a
  *  container that belongs to a dataset (its adoption tag says which, and
  *  where); the location is re-verified by navigation — registering a tracked
@@ -1524,27 +1543,21 @@ defineSlots(DataSource, {
 export function toCursor(v, context) {
     if (v === null || v === undefined)
         return null;
-    v = unwrapValue(v); // a tracked view unwraps to the tagged raw container
-    if (!isContainer(v)) {
-        throw new DeclareError(`${context}: a datapath is a place in a dataset — got ${typeof v} (point at an object or array; read leaf fields with :path)`);
-    }
-    const tag = TAGS.get(v);
-    if (tag === undefined) {
-        throw new DeclareError(`${context}: this value belongs to no Dataset/DataSource — a cursor can only point into declared data. For records you compute, derive a Dataset beside the view — 'items: Dataset [ contents = { … } ]' — and point at it: 'datapath = { this.items.value }'`);
-    }
+    const raw = unwrapValue(v); // a tracked view unwraps to the tagged raw container
+    const tag = heldBy(raw, context);
     let path = pathOf(tag);
-    if (resolveTracked(tag.data, path) !== v) {
-        const healed = locateByIdentity(unwrapValue(tag.data.value), v, []);
+    if (resolveTracked(tag.data, path) !== raw) {
+        const healed = locateByIdentity(unwrapValue(tag.data.value), raw, []);
         if (healed === null) {
             // its own dataset moved on; a derived dataset that holds it is its place now
             for (const ref of DERIVED_LIST) {
                 const d = ref.deref();
                 if (d === undefined || d === tag.data)
                     continue;
-                const at = locateByIdentity(unwrapValue(d.value), v, []);
+                const at = locateByIdentity(unwrapValue(d.value), raw, []);
                 if (at === null)
                     continue;
-                TAGS.set(v, { data: d, up: null, key: "", at });
+                TAGS.set(raw, { data: d, up: null, key: "", at });
                 resolveTracked(d, at);
                 return d.$cursorAt(at);
             }

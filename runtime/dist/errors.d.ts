@@ -145,6 +145,7 @@ export declare function jsonBodyError(owner: string, raw: {
  *  back is named. Every stub declarec emits throws one of these, so the
  *  sentences live HERE — coded like every other diagnostic — instead of as
  *  prose baked into each stub's source. */
+/** (The bridge's is a plain string, never coded: it is what a page's console is told in words.) */
 export declare function notAboard(member: string, which: "checker" | "inspector" | "bridge" | "selectors" | "unused"): Error;
 /** A laid child under `align = baseline` that declares no baseline. A baseline
  *  is CLAIMED, never discovered: a `Text` reports its own, and a composite says

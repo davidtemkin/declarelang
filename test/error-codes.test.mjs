@@ -16,7 +16,7 @@ import { test, summarize } from "./harness.mjs";
 import { readFileSync } from "node:fs";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { stripSource, skeletonOf, codeFor, findMessages, catalogFor, HOST_SOURCES } from "../tools/internal/error-codes.mjs";
+import { stripSource, skeletonOf, codeFor, findMessages, catalogFor, HOST_SOURCES, runtimeCatalog, RUNTIME_FOLDERS } from "../tools/internal/error-codes.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -128,7 +128,7 @@ await test("the committed model carries the catalog — declare-help's source", 
   const n = Object.keys(runtimeErrors).length;
   assert.ok(n > 150, `catalog is published, got ${n}`);
   // and it agrees with a fresh scan (derive keeps it fresh; this is the gate)
-  const fresh = { ...catalogFor(resolve(ROOT, "browser"), (n) => HOST_SOURCES.includes(n)), ...catalogFor(resolve(ROOT, "runtime/src")) };
+  const fresh = { ...catalogFor(resolve(ROOT, "browser"), (n) => HOST_SOURCES.includes(n)), ...runtimeCatalog(ROOT) };
   assert.deepEqual(
     Object.keys(runtimeErrors).sort(),
     Object.keys(fresh).sort(),
@@ -155,6 +155,36 @@ await test("the strip shrinks the runtime it touches (the whole point)", () => {
     after += stripSource(src).src.length;
   }
   assert.ok(after < before, `stripped sources are smaller (${before} → ${after})`);
+});
+
+await test("every code a build can print is answered: the catalog reads every folder the build codes", async () => {
+  const { readdirSync } = await import("node:fs");
+  const answered = new Set(readFileSync(resolve(ROOT, "docs/declare-model.json"), "utf8").match(/\bE[0-9A-F]{6}\b/g));
+  const missing = [];
+  for (const d of RUNTIME_FOLDERS) for (const f of readdirSync(resolve(ROOT, "runtime/dist", d)).filter((n) => n.endsWith(".js"))) {
+    for (const e of stripSource(readFileSync(resolve(ROOT, "runtime/dist", d, f), "utf8")).entries) {
+      if (!answered.has(e.code)) missing.push(`${d}/${f}: ${e.code} ${e.message.slice(0, 60)}`);
+    }
+  }
+  assert.deepEqual(missing, []);
+});
+
+await test("declarec --debug keeps the sentences, and the bridge; a production build codes them", async () => {
+  const { spawnSync } = await import("node:child_process");
+  const { readdirSync, mkdtempSync, writeFileSync, mkdirSync } = await import("node:fs");
+  const base = resolve(ROOT, "declare-cache/tmp/agent"); mkdirSync(base, { recursive: true });
+  const dir = mkdtempSync(base + "/codes-");
+  writeFileSync(dir + "/a.declare", `App [ width = 100, height = 40, Text [ text = "x" ] ]`);
+  const js = (...flags) => {
+    const out = dir + "/out" + flags.length;
+    const r = spawnSync("node", [resolve(ROOT, "tools/declarec.mjs"), dir + "/a.declare", "-o", out, ...flags], { encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+    return readFileSync(out + "/" + readdirSync(out).find((f) => /^app\..*\.js$/.test(f)), "utf8");
+  };
+  const dev = js("--debug"), prod = js();
+  assert.ok(!/\[Declare E[0-9A-F]{6}\]/.test(dev), "a debug build says sentences");
+  assert.ok(/constraint cycle/.test(dev) && !/constraint cycle/.test(prod));
+  assert.ok(/\[Declare E[0-9A-F]{6}\]/.test(prod), "a production build says codes");
 });
 
 summarize("error-codes");

@@ -23,7 +23,7 @@ import { KERNEL_STATE } from "../kernel-loader.js";
 import { toColor } from "../value.js";
 import { coerceData } from "../data.js";
 import { forgetHolds, ruleDisplaced } from "./holds.js";
-import { addEngineRule, readsCellDuring, runEngineRule, containRuleError, disposeEngineRule, landNull, setEngineBody, setEngineCycle, afterSettle, kernel, setEngineRuleNaming, touchCell, writesSoFar, isTracking, untracked } from "../reactive.js";
+import { addEngineRule, readsCellDuring, runEngineRule, containRuleError, disposeEngineRule, landNull, setEngineBody, setEngineCycle, afterSettleAlways, kernel, setEngineRuleNaming, touchCell, writesSoFar, isTracking, untracked , afterSettle} from "../reactive.js";
 import { labelOf } from "./facts.js";
 import { tmplOf, parentOf, cellHandle, cellAttr, onForget, provideCellWriter, PAINTS_IN, paintsElsewhere, WISHED, type Handle } from "./store.js";
 import { cellOf, read, value, write, landOwn, ownsSide, ownerOfCell, attrOfCell, NOT_PULLED, PULL, FORMULA, providePull, provideSideWriter, sideWriterIs, landedBeforeShown, readAfterWrites, writesWait } from "./values.js";
@@ -640,7 +640,7 @@ export function putLater(h: Handle, attr: string): void {
   let s = DUE.get(h);
   if (s === undefined) DUE.set(h, (s = new Set()));
   s.add(attr);
-  if (!flushArmed) { flushArmed = true; afterSettle(flushSide); }
+  if (!flushArmed) { flushArmed = true; afterSettleAlways(flushSide); }
 }
 function flushSide(): void {
   flushArmed = false;

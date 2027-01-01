@@ -8,7 +8,7 @@
 // A size below zero is noted as it lands (classes/view.ts) and judged at the settle's close, once
 // the program is shown (before that, every size taken from the App's is provisional). Once per
 // class and axis per program.
-import { afterSettle } from "../reactive.js";
+import { afterSettleAlways } from "../reactive.js";
 import { kernel } from "../reactive.js";
 import { negativeSizeMessage } from "../errors.js";
 import { tmplOf, parentOf, kids, alive, rootOf } from "./store.js";
@@ -28,13 +28,13 @@ export function noteNegative(h) {
     PENDING.add(h);
     if (!queued) {
         queued = true;
-        afterSettle(judge);
+        afterSettleAlways(judge);
     }
 }
 // (a program shown after its first settle: what waited is judged then)
 whenShown((h) => { if (parentOf[h] < 0 && PENDING.size > 0 && !queued) {
     queued = true;
-    afterSettle(judge);
+    afterSettleAlways(judge);
 } });
 const name = (h) => tmplOf[h].cls.name;
 function judge() {

@@ -40,6 +40,14 @@ writeFileSync(BOOK, `App [ width = 400, height = 300, direction = rightToLeft,
     note: Text [ y = 200, text = "مرحبا" ]
     ]`);
 
+/** The helper service, listening — or the reason it is not (a port held by one left over), said at once. */
+const started = (svc) => new Promise((ok, no) => {
+  let err = "";
+  svc.stderr.on("data", (d) => { err += d; });
+  svc.stdout.once("data", ok);
+  svc.once("exit", (code) => no(new Error(`the test's service did not start (exit ${code}): ${err.slice(0, 400)}`)));
+});
+
 await test("a dataset's tree handed to JSON.stringify follows every write", () => {
   const r = run("look.mjs", BOOK, "--read", "app.saved", "--call", "app.bump()", "--read", "app.saved");
   assert.equal(r.status, 0, r.out);
@@ -312,7 +320,7 @@ await test("drive.waitReal longer than the stuck-evaluate watch is the driver's 
 await test("an assert script that writes to a live service is told what it left there", async () => {
   const { spawn } = await import("node:child_process");
   const svc = spawn("node", ["-e", `require("node:http").createServer((q, r) => { r.writeHead(q.method === "OPTIONS" ? 204 : 201, { "access-control-allow-origin": "*", "access-control-allow-headers": "content-type", "access-control-allow-methods": "POST, DELETE", "content-type": "application/json" }); r.end(q.method === "OPTIONS" ? "" : "{}"); }).listen(8397, "127.0.0.1", () => console.log("up"))`]);
-  await new Promise((r) => svc.stdout.once("data", r));
+  await started(svc);
   try {
     const f = join(DIR, "writes.declare");
     writeFileSync(f, `App [ width = 200, height = 100,
@@ -327,7 +335,7 @@ await test("an assert script that writes to a live service is told what it left 
 await test("settleData does not wait on an event stream sent by fetch — it is open for good", async () => {
   const { spawn } = await import("node:child_process");
   const svc = spawn("node", ["-e", `require("node:http").createServer((q, r) => { r.writeHead(200, { "access-control-allow-origin": q.headers.origin ?? "*", "access-control-allow-credentials": "true", "content-type": "text/event-stream" }); r.write("data: {}\\n\\n"); }).listen(8399, "127.0.0.1", () => console.log("up"))`]);
-  await new Promise((r) => svc.stdout.once("data", r));
+  await started(svc);
   try {
     const f = join(DIR, "stream.declare");
     writeFileSync(f, `App [ width = 200, height = 100,
@@ -343,7 +351,7 @@ await test("settleData does not wait on an event stream sent by fetch — it is 
 await test("a run that fails after talking to a service earlier runs wrote to is told what may be the service's state", async () => {
   const { spawn } = await import("node:child_process");
   const svc = spawn("node", ["-e", `require("node:http").createServer((q, r) => { r.writeHead(q.method === "OPTIONS" ? 204 : 201, { "access-control-allow-origin": "*", "access-control-allow-headers": "content-type", "access-control-allow-methods": "GET, POST, OPTIONS", "content-type": "application/json" }); r.end("{}"); }).listen(8398, () => console.log("up"));`]);
-  await new Promise((r) => svc.stdout.once("data", r));
+  await started(svc);
   try {
     const f = join(DIR, "remembers.declare");
     writeFileSync(f, `App [ width = 200, height = 100,

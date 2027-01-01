@@ -40,7 +40,7 @@ import { CSS_COLORS } from "../../../runtime/dist/css-colors.js";
 import { programSchemas } from "../../../runtime/dist/program-schema.js";
 import { parseLibrary } from "../../../runtime/dist/parser.js";
 import { CODE_PREFIX } from "../../../runtime/dist/diagnostics.js";
-import { catalogFor, HOST_SOURCES } from "../error-codes.mjs";
+import { catalogFor, HOST_SOURCES, runtimeCatalog } from "../error-codes.mjs";
 import { MOTION_TOKENS } from "../../../runtime/dist/easing.js";
 import { OPS } from "../ops.mjs";
 import { committedDocs } from "./committed.mjs";
@@ -376,7 +376,7 @@ function diagnosticSpine() {
 function runtimeErrorSpine() {
   // the runtime's sources, and the web host's, whose reports the production
   // strip codes the same way
-  const catalog = { ...catalogFor(join(ROOT, "browser"), (n) => HOST_SOURCES.includes(n)), ...catalogFor(join(ROOT, "runtime/src")) };
+  const catalog = { ...catalogFor(join(ROOT, "browser"), (n) => HOST_SOURCES.includes(n)), ...runtimeCatalog(ROOT) };
   return Object.fromEntries(Object.entries(catalog).map(([code, v]) => [code, { message: v.message, at: `${v.file}:${v.line}` }]));
 }
 

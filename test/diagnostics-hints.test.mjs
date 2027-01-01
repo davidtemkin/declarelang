@@ -105,6 +105,16 @@ await test("advice holds when it is followed literally", async () => {
   await says(`App [ theme = dark ]`, "theme: SanFrancisco");
 });
 
+await test("a datapath at a list or record the program makes for itself is refused, naming a Dataset", async () => {
+  const D = "no Dataset holds a list or record the program makes for itself";
+  await says(`App [ who: any[] = { [ { name: "A" } ] }, View [ datapath = { app.who }, Text [ datapath = :@[], text = :name ] ] ]`, D);
+  await says(`App [ who: any[] = { [ { name: "A" } ] }, Text [ datapath = { app.who }, text = :name ] ]`, D);
+  await says(`App [ d: Dataset { { "r": [ { "n": "A" } ] } }, Text [ datapath = { app.d.value.r.filter((x) => x.n == "A") }, text = :n ] ]`, D);
+  // a record found in a dataset is in it; an attribute may hold one
+  await silent(`App [ d: Dataset { { "r": [ { "n": "A" } ] } }, one: any = { app.d.value.r.find((x) => x.n == "A") }, Text [ datapath = { app.one }, text = :n ] ]`, D);
+  await silent(`App [ d: Dataset { { "r": [ { "n": "A" } ] } }, rows: any[] = { app.d.value.r }, View [ datapath = { app.rows }, Text [ datapath = :@[], text = :n ] ] ]`, D);
+});
+
 const warned = async (src, code) => (await compile(src)).warnings.filter((w) => w.code === code).map((w) => w.message);
 await test("a plain string holding a name of the program's in braces is DECLARE4056", async () => {
   assert.match((await warned('App [ n: number = 0, Text [ text = "Count: {n}" ] ]', "DECLARE4056"))[0], /text = \{ `Count: \$\{n\}` \}/);

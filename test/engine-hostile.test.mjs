@@ -397,4 +397,24 @@ App [ width = 200, height = 100, big: boolean = false, fontSize = { app.big ? 17
   assert.deepEqual([app.same.fontSize, app.other.fontSize, app.own.fontSize], [17, 17, 15], "the two that set nothing follow the App; the one that set 15 has its 15 back");
 });
 
+// One step that throws, or a loop, used to drop the settle's other steps, the writes to the screen among
+// them, and leave the flag that says those are booked: no text changed again for the life of the page.
+await test("a throwing afterSettle step, or a cycle, costs nothing else: the other steps run and the screen goes on", async () => {
+  const app = await boot(`
+App [ width = 300, height = 200, n: number = 0, go: boolean = false, log: string = "",
+    p: number = { app.go ? (this.p > 5 ? 5 : 6) : 0 },
+    t: Text [ text = { "count " + app.n } ],
+    two() { app.n = app.n + 1; afterSettle(() => { throw new Error("first step") }); afterSettle(() => { app.log = "second ran" }) },
+    loop() { app.n = app.n + 1; app.go = true } ]`);
+  const shown = () => app.t.$surface?.text ?? app.t.$surface?.content ?? null;
+  const puts = []; const sf = app.t.$surface; const was = sf.setText.bind(sf); sf.setText = (s, ...a) => { puts.push(String(s)); return was(s, ...a); };
+  app.two(); assert.throws(() => settle(), /first step/); settle();
+  assert.equal(app.log, "second ran");
+  assert.equal(puts.at(-1), "count 1", `shown: ${shown()}`);
+  app.loop(); assert.throws(() => settle(), /constraint cycle/);
+  assert.equal(puts.at(-1), "count 2", "what the stopped settle worked out is shown");
+  app.go = false; app.n = 7; settle();
+  assert.equal(puts.at(-1), "count 7");
+});
+
 summarize("engine-hostile");

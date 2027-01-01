@@ -21,11 +21,12 @@
 
 import { SLOW, HEADLESS_AS_PAGE } from "./slow.js";
 import { markReach, markAllReach } from "./reach.js";
-import { afterSettle, isSettling, kernel, table, nulls, profileHook, type ProfileHook } from "../reactive.js";
+import { afterSettleAlways, isSettling, kernel, table, nulls, profileHook, type ProfileHook } from "../reactive.js";
 import { EXIT_SEAMS, takeHandle, releaseHandle, tmplOf, parentOf, croot, kids, base, side, named, ownNamed, ownKids, alive, forgetEverywhere, onForget, forgetAt, type Handle, GOING, VIEW_ID, EARLY, HIDDEN } from "./store.js";
 import { takeBlock, freeBlock, forgetValues, value, landOwn, recordDefaultFill, placeExtension, freeExtension, BUILDING, FORMULA, PULL } from "./values.js";
 import { bindAll, dropRules, addInternalRule, CLASS_RULE_ATTRS, bindHeldRules, provideWaits, runDueOf, freshenForRead } from "./rules.js";
 import { forgetObject, callBody, callHandler, objectOf, fireHandler, provideMembersOf, provideFillsAttribute, provideBuildOnCall, nameMoved } from "./objects.js";
+import { inDeclaredData } from "../data.js";
 import { showRecord, forgetRecord, readDataRaw, readPlanRaw, anchoring } from "./data.js";
 import { RD, justShown } from "./host.js";
 import { startRows, setChildSlot, forgetSlots, childGone, fillWaited } from "./replicate.js";
@@ -96,7 +97,7 @@ function settleMade(h: Handle, made: Handle[], lists: ListDue[], held: Handle | 
   if (building > 0) return;
   if (given !== null) { given(h); bear(h); return; }
   if (!isSettling()) { bearAll(); return; }
-  if (!booked) { booked = true; afterSettle(bearAll); }
+  if (!booked) { booked = true; afterSettleAlways(bearAll); }
 }
 function bringUp(made: Handle[], lists: ListDue[], held: Handle | null, p: ProfileHook | null): void {
   for (const x of made) bindProvisions(x);
@@ -106,7 +107,7 @@ function bringUp(made: Handle[], lists: ListDue[], held: Handle | null, p: Profi
     for (const x of made) {
       const dp = tmplOf[x]!.datapath;
       if (dp === null) continue;
-      if ("fn" in dp) addInternalRule(x, () => showRecord(x, anchoring(x, () => callBody(dp.fn, x, dp.outer))), true, "datapath");
+      if ("fn" in dp) addInternalRule(x, () => showRecord(x, inDeclaredData(anchoring(x, () => callBody(dp.fn, x, dp.outer)), () => `${tmplOf[x]!.tag}.datapath`)), true, "datapath");
       // a path below its parent's record, kept: a lone view on `:rows[0]` shows what is there after an
       // insert, a removal or a move ahead of it (its record was read once at make, for its children)
       else if ("path" in dp) { const from = parentOf[x] >= 0 ? parentOf[x] : x; addInternalRule(x, () => showRecord(x, pathRecord(from, dp)), true, "datapath"); }

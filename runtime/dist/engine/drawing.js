@@ -8,7 +8,7 @@
 // first shown.
 //
 //   LIST[h]   the drawing `h` last recorded
-import { afterSettle, untracked, kernel, trackCell, touchCell, noteEffect } from "../reactive.js";
+import { afterSettleAlways, untracked, kernel, trackCell, touchCell, noteEffect } from "../reactive.js";
 import { record } from "../draw.js";
 import { tmplOf, parentOf, alive, onForget } from "./store.js";
 import { read } from "./values.js";
@@ -69,7 +69,7 @@ export function bindDraw(h) {
         DUE.add(h);
         if (!armed) {
             armed = true;
-            afterSettle(flush);
+            afterSettleAlways(flush);
         }
     }, true, "draw");
     // its RESOLUTION: the scale it is seen at — its own and its ancestors' — given to the renderer

@@ -9,7 +9,7 @@
 //
 //   LIST[h]   the drawing `h` last recorded
 
-import { afterSettle, untracked, kernel, trackCell, touchCell, noteEffect } from "../reactive.js";
+import { afterSettleAlways, untracked, kernel, trackCell, touchCell, noteEffect } from "../reactive.js";
 import { record, type DisplayList } from "../draw.js";
 import { tmplOf, parentOf, alive, onForget, type Handle } from "./store.js";
 import { read } from "./values.js";
@@ -57,7 +57,7 @@ export function bindDraw(h: Handle): void {
     // (a drawing handed to its surface is something new, as a write that changed a value is: main's)
     noteEffect();
     DUE.add(h);
-    if (!armed) { armed = true; afterSettle(flush); }
+    if (!armed) { armed = true; afterSettleAlways(flush); }
   }, true, "draw");
   // its RESOLUTION: the scale it is seen at — its own and its ancestors' — given to the renderer
   // once it holds still (a scale that is moving is not rasterized again each frame)

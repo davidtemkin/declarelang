@@ -19,7 +19,7 @@ import { spawn } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createHash } from "node:crypto";
 import { gzipSync } from "node:zlib";
-import { stripSource, HOST_SOURCES } from "./internal/error-codes.mjs";
+import { stripSource, HOST_SOURCES, RUNTIME_FOLDERS } from "./internal/error-codes.mjs";
 import { macFlags, webFlags } from "./internal/dev-build.mjs";
 import * as esbuild from "esbuild";
 import { compileProgram } from "../compiler/dist/declarec.js";
@@ -635,7 +635,7 @@ export async function buildProduction(source, opts = {}) {
       // the runtime (the engine's own modules and classes in their folders), and the web host's own sources (their boot and island
       // reports are Declare diagnostics too, and ship in the same bundle)
       const host = HOST_SOURCES.map((f) => f.replace(/\.js$/, "").replace(/[-]/g, "\\-")).join("|");
-      build.onLoad({ filter: new RegExp(`[/\\\\](?:runtime[/\\\\]dist[/\\\\](?:(?:engine|classes)[/\\\\])?[^/\\\\]+|browser[/\\\\](?:${host}))\\.js$`) }, async (args) => {
+      build.onLoad({ filter: new RegExp(`[/\\\\](?:runtime[/\\\\]dist[/\\\\](?:(?:${RUNTIME_FOLDERS.filter(Boolean).join("|")})[/\\\\])?[^/\\\\]+|browser[/\\\\](?:${host}))\\.js$`) }, async (args) => {
         const raw = await readFile(args.path, "utf8");
         const { src: out, entries } = stripSource(raw);
         for (const e of entries) errorCatalog[e.code] = { message: e.message, file: args.path.split("/").pop(), line: e.line };
@@ -1163,8 +1163,8 @@ export async function clearOutput(outDir, srcDir) {
  *  copied assets). The shared emit used by the CLI and the dev server. Returns
  *  the buildProduction result plus `{ outDir, moduleName, assets }`. On a compile
  *  error, returns `{ ok:false, errors }` and writes nothing. */
-export async function writeProduction({ source, name = "app", srcDir = null, outDir, stripPos = true, render, slim = true, crawler, extract = false, kernel, accessibility, props, sizes = false }) {
-  const out = await buildProduction(source, { name, originDir: srcDir, stripPos, render, slim, crawler, extract, kernel, accessibility, props, sizes });
+export async function writeProduction({ source, name = "app", srcDir = null, outDir, stripPos = true, render, slim = true, crawler, extract = false, kernel, accessibility, props, sizes = false, debug = false }) {
+  const out = await buildProduction(source, { name, originDir: srcDir, stripPos, render, slim, crawler, extract, kernel, accessibility, props, sizes, debug });
   if (!out.ok) return out;
   await clearOutput(outDir, srcDir);
   await mkdir(outDir, { recursive: true });
@@ -1413,7 +1413,7 @@ async function cli(argv) {
 
   const source = await readFile(srcPath, "utf8");
   const t0 = Date.now();
-  const out = await writeProduction({ source, name, srcDir, outDir, render: flags.render, crawler: flags.crawler, extract: doExtract, stripPos: !debug, slim: !debug, kernel: flags.kernel, accessibility: flags.accessibility, sizes });
+  const out = await writeProduction({ source, name, srcDir, outDir, render: flags.render, crawler: flags.crawler, extract: doExtract, debug, stripPos: !debug, slim: !debug, kernel: flags.kernel, accessibility: flags.accessibility, sizes });
   const ms = Date.now() - t0;
 
   if (!out.ok) {

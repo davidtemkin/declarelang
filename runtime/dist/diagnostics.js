@@ -286,7 +286,7 @@ export const Diag = {
     // A datapath { } that is a literal: a cursor is a place IN declared data, and
     // a literal array or object is a fresh value no Dataset holds — the boot
     // refuses it ("belongs to no Dataset") every time.
-    literalDatapath: (pos) => err(code4(3006), `a datapath is a place in declared data, and a literal is in none — the value is fresh, so no Dataset holds it and the cursor has nowhere to point. Declare the records as data and point there: 'items: Dataset { { "rows": [ … ] } }' for fixed records, or 'items: Dataset [ contents = { … } ]' for records you compute, then 'datapath = { app.items.value }' and replicate with ':rows[]'`, pos),
+    literalDatapath: (pos) => err(code4(3006), `a datapath is a place in declared data, and this value is in none: no Dataset holds a list or record the program makes for itself, so there is nowhere to write back to. Declare the records as data and point there: 'items: Dataset { { "rows": [ … ] } }' for fixed records, or 'items: Dataset [ contents = { … } ]' for records you compute, then 'datapath = { app.items.value }' and replicate with ':rows[]'`, pos),
     // A declared name that JavaScript's standard library already holds as a
     // value (Map, Date, Error, …): a { } body's bare name is that built-in when
     // it runs, and the bodies typecheck against the library too — so a use of
@@ -565,7 +565,7 @@ export const DIAGNOSTIC_CATALOG = [
     { code: code4(3003), phase: "type", summary: "a malformed datapath" },
     { code: code4(3004), phase: "type", summary: "an attribute is set twice" },
     { code: code4(3005), phase: "type", summary: "a text field's size sits under the iOS focus-zoom line (warning)" },
-    { code: code4(3006), phase: "type", summary: "a datapath { } is a literal — a fresh value no Dataset holds" },
+    { code: code4(3006), phase: "type", summary: "a datapath { } is a list or record the program makes for itself — no Dataset holds it" },
     { code: code4(4000), phase: "name", summary: "name-resolution error (unclassified)" },
     { code: code4(4001), phase: "name", summary: "a bare name resolves to nothing in scope" },
     { code: code4(4002), phase: "name", summary: "a bare name shadows an outer member (warning)" },

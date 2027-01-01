@@ -28,7 +28,7 @@
 // Tools never call os.tmpdir() or homedir() for their own files — test/scratch.test.mjs
 // holds them to that.
 
-import { spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync,
@@ -76,7 +76,8 @@ function ensure() {
   try {
     writeFileSync(join(SCRATCH_DIR, "README.txt"), README);
     writeFileSync(join(SCRATCH_DIR, ".gitignore"), "# everything here is Declare's own scratch\n*\n");
-    if (process.platform === "darwin") spawnSync("tmutil", ["addexclusion", SCRATCH_DIR], { stdio: "ignore" });
+    // (left to finish by itself: it takes about 11 seconds, and nothing here waits on it)
+    if (process.platform === "darwin") spawn("tmutil", ["addexclusion", SCRATCH_DIR], { stdio: "ignore", detached: true }).on("error", () => {}).unref();
   } catch { /* a read-only install: each caller copes with the folder missing */ }
 }
 

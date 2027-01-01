@@ -438,18 +438,18 @@ const HOST = {
         stepsRan = true;
         const batch = after.splice(0);
         closing = true;
-        try {
-            for (const step of batch)
+        // (one that throws is its own failure: the rest of the steps are others', and run; the settle goes
+        // on to its end, and throws the first of them there)
+        for (const step of batch) {
+            try {
                 step();
+            }
+            catch (e) {
+                if (stepError === null)
+                    stepError = { e };
+            }
         }
-        catch (e) {
-            if (pendingError === null)
-                pendingError = e;
-            K.abort();
-        }
-        finally {
-            closing = false;
-        }
+        closing = false;
         return true;
     },
     fireChanges() {
@@ -1759,6 +1759,13 @@ export function untracked(fn) {
 }
 /** Steps registered by `afterSettle`, drained at the close of the settle. */
 const after = [];
+/** The first error a step threw in this settle, thrown when the settle has completed. */
+let stepError = null;
+/** The runtime's own steps, each registered once behind a flag it clears as it runs (the host writes of
+ *  a settle, the drawings, the views to bear): a settle that fails runs them all the same. Dropped with
+ *  the rest, the flag would stand for good and the step never be registered again. */
+const OWN = new WeakSet();
+export function afterSettleAlways(fn) { OWN.add(fn); afterSettle(fn); }
 /** Run `fn` exactly once, at the close of the current settle — constraints
  *  quiescent, replication reconciled, layout placed, sizes derived, nothing
  *  painted yet (language §7: the settle is a microtask, ahead of the
@@ -1790,7 +1797,7 @@ export function retireCell(c) {
     retiring.push(c);
     if (!retireArmed) {
         retireArmed = true;
-        afterSettle(freeRetired);
+        afterSettleAlways(freeRetired);
     }
 }
 /** Retire the region cells inside a value that has left its place (data.ts
@@ -1886,7 +1893,15 @@ export function settle() {
         const e = pendingError ?? new DeclareError(`kernel: settle failed (${r})`);
         pendingError = null;
         settleError = null;
-        after.length = 0;
+        stepError = null;
+        // (what the settle had worked out reaches the screen, and the runtime's own flags are cleared)
+        for (const step of after.splice(0))
+            if (OWN.has(step)) {
+                try {
+                    step();
+                }
+                catch { /* the settle's own error is the one to throw */ }
+            }
         throw e;
     }
     // (a rule that threw was contained — named, its value kept, every other rule run: the settle
@@ -1907,10 +1922,14 @@ export function settle() {
         if (K.pending() || after.length > 0)
             schedule();
     }
+    const step = stepError;
+    stepError = null;
     if (contained !== null) {
         CONTAINED = contained;
         throw contained;
     }
+    if (step !== null)
+        throw step.e;
 }
 /** The rules whose last run in this settle threw: reported as it ends (a later clean run takes a rule
  *  off, and so does the rule's own end). */
