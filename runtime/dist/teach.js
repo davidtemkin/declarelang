@@ -33,6 +33,12 @@ export const CSS_ATTRIBUTE_HINTS = {
     display: "use the 'layout' attribute to arrange children: 'layout: SimpleLayout [ axis = y, spacing = 8 ]'. To show or hide a view, use 'visible'",
     flexDirection: "use the layout's 'axis': 'layout: SimpleLayout [ axis = x ]' for a row, 'axis = y' for a column",
     justifyContent: "use the 'layout' attribute to arrange children. To push them apart, put a 'Spacer' between them; to place one yourself, set its x and y",
+    align: "to place this view in its parent, set 'x = center' or 'y = center'. To line up the text inside a Text, use 'textAlign'. To line up children, set 'align' on the layout",
+    translateX: "set 'x', which moves the view",
+    translateY: "set 'y', which moves the view",
+    href: "use 'link', which any view takes: link = \"https://example.com\"",
+    right: "to put the view at its parent's right edge, set 'x = end'; for a gap there, 'x = { parent.width - this.width - 10 }'",
+    bottom: "to put the view at its parent's bottom edge, set 'y = end'; for a gap there, 'y = { parent.height - this.height - 10 }'",
     alignItems: "use the layout's 'align': start, center, end, baseline, or stretch (every child its content sizes is made as large as the largest)",
     gap: "use the layout's 'spacing': 'layout: SimpleLayout [ axis = y, spacing = 8 ]'",
     margin: "use the parent's 'padding' for space around its children, or its layout's 'spacing' for space between them",
@@ -123,7 +129,22 @@ export const MEMBER_HINTS = {
     insertBefore: "make a view with createView(tag, props) on its parent and order it with raise(below). For a list, declare one child and let the data replicate it",
     removeChild: "remove a view with discard(). A replicated view goes when its record does",
     root: "use 'app' for the top of the tree, or 'classroot' for the top of the class",
+    // the DOM event's fields and calls
+    clientX: "use 'x', in the view's own coordinates, or 'rootX', in the App's",
+    clientY: "use 'y', in the view's own coordinates, or 'rootY', in the App's",
+    pageX: "use 'x', in the view's own coordinates, or 'rootX', in the App's",
+    pageY: "use 'y', in the view's own coordinates, or 'rootY', in the App's",
+    stopPropagation: "leave it out: events do not bubble, and a handler fires only on the view that declares it",
+    preventDefault: "leave it out: a view that handles a press or a drag has it to itself",
     // form names (React Hook Form, Formik, HTML)
+    onLoad: "use 'onInit', which runs once, when the view and what it holds are built",
+    onMount: "use 'onInit', which runs once, when the view and what it holds are built",
+    onTap: "use 'onClick', which a mouse, a finger and the keyboard's press all reach",
+    onPress: "use 'onClick'; in a control of your own (a class that extends Control), override press()",
+    onHover: "use 'hovered', which is true while the pointer is over the view: 'fill = { hovered ? … : … }'",
+    onKeyPress: "use 'onKeyDown(e: KeyEvent) { … }' on the view that has focus, or a 'keyBindings' record for a key with one job",
+    onScroll: "read 'scrollY' in a { } value, which follows the scroll by itself",
+    onValueChange: "override 'commit(v)', which receives each change the person makes",
     onInput: "override 'commit(v)', which receives each change the person makes. To write it straight back to where the value came from, use 'value <-> place' ('checked <-> place' on a Checkbox or Switch)",
     onSubmit: "override the Form's send(). submit() calls it when nothing is wrong; by default it sends the form's source",
     handleSubmit: "call the Form's submit(). It checks every field, shows what is wrong, and calls send() when nothing is",
@@ -145,10 +166,40 @@ const FIELD_CAP = "set a height: 'height = { Math.min(contentHeight, 120) }'. A 
  *  The checker walks the class chain to find it. The hint says what IS. */
 export const RENAMED_CLASS_MEMBERS = {
     View: {
+        data: "a row reads its record by path: ':title', or in a body 'const title = :title'",
         filter: "use 'visualFilter': one filter, or a list, 'visualFilter = [VisualFilter.blur(4), VisualFilter.brightness(0.8)]'. It applies to the view and everything in it",
     },
     HTMLText: {
         text: "use 'html', the markup it shows: 'html = { \"<b>\" + escapeHtml(name) + \"</b>\" }'. For plain text, use a Text",
+    },
+    SimpleLayout: {
+        columns: "a grid is 'WrappingLayout [ columns = 3 ]'",
+    },
+    State: {
+        when: "use 'applied', true while the State is on: 'State [ applied = { open }, … ]'",
+    },
+    Time: {
+        interval: "use 'tick', a period in milliseconds: 'Time [ tick = 5000, onTick() { … } ]'",
+    },
+    App: {
+        appearance: "light and dark are the theme's: 'theme: SanFrancisco [ appearance = \"dark\" ]'",
+    },
+    Combobox: { options: "use 'items'" },
+    Segmented: { options: "use 'items'" },
+    DataSource: {
+        auto: "use 'autoFetch', which asks for the url as the program starts: 'autoFetch = true'",
+        data: "use 'value', what arrived",
+        load: "call 'fetch()'",
+        send: "call 'fetch()'",
+    },
+    Image: {
+        src: "use 'source': 'Image [ source = \"photo.jpg\" ]'",
+    },
+    Media: {
+        src: "use 'source': 'Video [ source = \"clip.mp4\" ]'",
+    },
+    Button: {
+        text: "use 'label', the words the button shows: 'label = \"Save\"'",
     },
     FontFace: {
         src: "use 'source': 'FontFace [ source = \"brand.woff2\" ]'",
@@ -172,6 +223,50 @@ export function renamedClassMember(chain, name) {
 /** The hint for a name read on a node, or "". */
 export function memberHint(name) {
     return Object.hasOwn(MEMBER_HINTS, name) ? MEMBER_HINTS[name] : "";
+}
+/** Views other platforms name (HTML, SwiftUI, component kits), and Declare's for each. */
+const FOREIGN_VIEWS = {
+    div: "a box is 'View'",
+    section: "a box is 'View'",
+    span: "a run of text is 'Text'",
+    p: "a paragraph is 'Text'",
+    h1: "a heading is 'Text [ textRole = heading, text = \"…\" ]'",
+    Label: "words on screen are 'Text'",
+    a: "a link is 'Text [ link = \"…\", text = \"…\" ]': any view takes 'link'",
+    img: "a picture is 'Image [ source = \"…\" ]'",
+    input: "a field to type in is 'TextInput'",
+    Input: "a field to type in is 'TextInput'",
+    TextField: "a field to type in is 'TextInput'",
+    VStack: "a column is 'View [ layout: SimpleLayout [ axis = y, spacing = 8 ], … ]'",
+    Column: "a column is 'View [ layout: SimpleLayout [ axis = y, spacing = 8 ], … ]'",
+    HStack: "a row is 'View [ layout: SimpleLayout [ axis = x, spacing = 8 ], … ]'",
+    Row: "a row is 'View [ layout: SimpleLayout [ axis = x, spacing = 8 ], … ]'",
+    ZStack: "children of a 'View' with no layout lie over each other, a later one above",
+    TrashIcon: "the icon is 'DeleteIcon'",
+    GridLayout: "a grid is 'layout: WrappingLayout [ columns = 3, spacing = 8 ]'",
+    Grid: "a grid is 'View [ layout: WrappingLayout [ columns = 3, spacing = 8 ], … ]'",
+    Dropdown: "a choice from a list is 'Combobox [ items = [ … ] ]', or a Button with a 'menu'",
+    Select: "a choice from a list is 'Combobox [ items = [ … ] ]', or a Button with a 'menu'",
+    Picker: "a choice from a list is 'Combobox [ items = [ … ] ]', or a Button with a 'menu'",
+    TextArea: "a field of several lines is 'TextInput [ multiline = true ]'",
+    Textarea: "a field of several lines is 'TextInput [ multiline = true ]'",
+    Tab: "tabs are one 'TabBar', whose 'items' are the tabs",
+    Tabs: "tabs are one 'TabBar', whose 'items' are the tabs",
+    Link: "any view is a link once it has one: 'Text [ link = \"…\", text = \"…\" ]'",
+    ScrollView: "any view scrolls: 'View [ scrolls = y, height = 300, … ]'",
+};
+/** What Declare calls a view another platform names `tag`, or "". */
+export function foreignViewHint(tag) { return Object.hasOwn(FOREIGN_VIEWS, tag) ? FOREIGN_VIEWS[tag] : ""; }
+/** What to write for one of HTML's handler attributes used as a method name in
+ *  HTML's own lower case (`ondblclick`, `onmousedown`), or "". */
+export function htmlHandlerHint(name) {
+    if (!/^on[a-z]+$/.test(name))
+        return "";
+    const pointer = /^onmouse(down|up|move|over|out)$/.exec(name);
+    if (pointer !== null)
+        return `use 'onPointer${pointer[1][0].toUpperCase()}${pointer[1].slice(1)}', which hears a mouse and a finger alike`;
+    const known = Object.keys(MEMBER_HINTS).find((k) => k.startsWith("on") && k.toLowerCase() === name);
+    return known === undefined ? "" : MEMBER_HINTS[known];
 }
 /** The hint for an unknown attribute name, or "" when the table has none. */
 export function cssAttributeHint(name) {

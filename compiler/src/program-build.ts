@@ -102,7 +102,7 @@ export function islandPrograms(program: Program): Map<string, boolean> {
  *  as values, so they are in the second set.)
  *  Sound because Declare has no reflective new-by-value: every construction path
  *  is a compile-time literal, so this set is complete (create-by-STRING — an
- *  `iconLeft = "TrashIcon"`, a fetched document — is what `use` covers). The
+ *  `iconLeft = "DeleteIcon"`, a fetched document — is what `use` covers). The
  *  scan vocabulary is the built-in registry plus the program's own class names,
  *  so only real class identifiers count — `Math`, `console`, locals, etc.
  *  are ignored, and a name shadowed by a local is (correctly) not free. */

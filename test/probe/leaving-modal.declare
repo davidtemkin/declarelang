@@ -11,6 +11,23 @@ App [ width = 600, height = 400,
     sh: Sheet [ accessibilityLabel = "Sh",
         Text [ text = "words" ]
         ],
+
+    // the same, taken away by `exists`: `visible` stays true as they leave
+
+    exSh: boolean = false,
+    exDlg: boolean = false,
+    exMenu: boolean = false,
+    sh2: Sheet [ exists = { app.exSh }, visible = true, accessibilityLabel = "Sh2",
+        commit(open: boolean) { app.exSh = open },
+        Text [ text = "words" ]
+        ],
+    dlg2: Dialog [ exists = { app.exDlg }, visible = true, title = "Hi", pressPolicy = "dismiss",
+        commit(open: boolean) { app.exDlg = open }
+        ],
+    menu2: Menu [ exists = { app.exMenu }, visible = true, items = { [ ({ id: "a", label: "One" }) ] },
+        x = 300, y = 200,
+        commit(open: boolean) { app.exMenu = open }
+        ],
     page: View [ width = 100%, height = 100%, visible = { app.pg }, focusScope = modal, accessibilityRole = dialog, accessibilityLabel = "Page", fill = #ffffff,
         t: number = 0,
         enterAnimation = s, exitAnimation = s,

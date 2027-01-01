@@ -781,6 +781,41 @@ function idiomDiagnostics(program, schemas) {
     const START = new Set(["start"]);
     const HAND = new Set(["hold", "glideTo"]);
     const WRITES = new Set(["set", "insert", "removeAt", "remove", "move", "append", "push"]);
+    // every attribute name the program declares, and all the code it writes (each worked out once, when asked)
+    let namesDeclared = null, codeWritten = null;
+    const everyElement = (visit) => {
+        const go = (el) => { visit(el); for (const c of el.children)
+            go(c); };
+        for (const c of program.classes)
+            go(c.body);
+        go(program.root);
+    };
+    const declaredNames = () => {
+        if (namesDeclared === null) {
+            const out = new Set();
+            everyElement((el) => { for (const d of el.decls)
+                out.add(d.name); });
+            namesDeclared = out;
+        }
+        return namesDeclared;
+    };
+    const authorCode = () => {
+        if (codeWritten === null) {
+            const out = [];
+            everyElement((el) => {
+                for (const m of el.methods)
+                    out.push(m.body);
+                for (const a of el.attrs)
+                    if (a.value.kind === "code")
+                        out.push(a.value.src);
+                for (const d of el.decls)
+                    if (d.def !== null && d.def.kind === "code")
+                        out.push(d.def.src);
+            });
+            codeWritten = out.join("\n");
+        }
+        return codeWritten;
+    };
     const walk = (el, parent, classRoot) => {
         const decl = classByBody.get(el);
         // 4011 — a hand-written centering on x/y. `classroot` means the parent only
@@ -806,6 +841,24 @@ function idiomDiagnostics(program, schemas) {
                     warnings.push(Diag.unknownHandler(decl !== undefined ? decl.name : el.tag, m.name, events.map(handlerName), m.pos));
                 }
             }
+        }
+        // 4055 — press() on a view that is no Control, which nothing calls: the program neither calls it
+        // nor names it to a command
+        const pressed = el.methods.find((m) => m.name === "press");
+        if (pressed !== undefined && answering !== undefined && descendsFrom(answering, "View") && !descendsFrom(answering, "Control")
+            && !calls.some((c) => c.method === "press") && !/["']press["']|\.\s*press\b/.test(authorCode())) {
+            warnings.push(Diag.pressOffControl(decl !== undefined ? decl.name : el.tag, pressed.pos));
+        }
+        // 4056 — a plain string holding a name of the program's in braces, as a template would
+        for (const a of el.attrs) {
+            if (a.value.kind !== "string")
+                continue;
+            // (`{ app.w }`, spaced, is code shown on purpose)
+            const held = /(?:\$\{\s*((?:(?:app|parent|this|classroot)\.)?([A-Za-z_]\w*)[\w.]*)\s*\}|\{((?:(?:app|parent|this|classroot)\.)?([A-Za-z_]\w*)[\w.]*)\})/.exec(a.value.value);
+            if (held === null || !declaredNames().has(held[2] ?? held[4]))
+                continue;
+            const shown = a.value.value.replace(/\$?\{\s*([\w.]+)\s*\}/g, "${$1}");
+            warnings.push(Diag.bracesInString(a.name, held[0], shown, a.value.pos));
         }
         // 4041 — an onChange at a use site whose node, and every class it is made
         // from, tracks nothing: change events fire only for trackChanges, so the
@@ -1615,7 +1668,7 @@ async function compileUnquieted(source, opts, seen) {
     for (let i = r.warnings.length - 1; i >= 0; i--) {
         const w = r.warnings[i];
         // a library hook named on… (TextInput's onEnter) is declared on purpose, for programs to override
-        if (w.code === "DECLARE4019" && w.pos != null && libraryAt(w.pos.offset))
+        if ((w.code === "DECLARE4019" || w.code === "DECLARE4055" || w.code === "DECLARE4056") && w.pos != null && libraryAt(w.pos.offset))
             r.warnings.splice(i, 1);
         // a library control that takes the keys itself (Table, a listbox: its own arrow travel,
         // Space and Enter) replaces Control's on purpose, and its code is not the author's to change

@@ -109,6 +109,8 @@ export declare const Diag: {
     duplicatesRole: (cls: string, own: string, role: string, by: "name" | "value", pos: Pos) => DeclareError;
     literalIsRole: (literal: string, cls: string, role: string, pos: Pos) => DeclareError;
     datapathReplacesOwnList: (cls: string, from: string, list: string, field: string, pos: Pos) => DeclareError;
+    pressOffControl: (owner: string, pos: Pos) => DeclareError;
+    bracesInString: (slot: string, written: string, template: string, pos: Pos) => DeclareError;
     inheritedModeOverrides: (cls: string, token: string, mode: string, from: string, pos: Pos) => DeclareError;
     animatorNeverStarts: (tag: string, name: string | null, pos: Pos) => DeclareError;
     buttonPressOverride: (owner: string, pos: Pos) => DeclareError;

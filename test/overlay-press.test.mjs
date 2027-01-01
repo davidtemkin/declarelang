@@ -112,5 +112,34 @@ await test("a modal that is leaving holds nothing: the page beneath takes a pres
   await page.close();
 });
 
+await test("an overlay taken away by exists holds nothing as it leaves: a press beneath it lands at once", async () => {
+  const page = await browser.newPage();
+  await page.setViewport({ width: 600, height: 400 });
+  await page.goto(`http://127.0.0.1:${httpServer.address().port}/test/probe/leaving-modal.declare`, { waitUntil: "domcontentloaded" });
+  await page.waitForFunction(() => window.__declare?.find?.("app") != null, { timeout: 60000 });
+  const does = (js) => page.evaluate((js) => new Function("a", js)(window.__declare.find("app")), js);
+  for (const [flag, view] of [["exSh", "sh2"], ["exDlg", "dlg2"], ["exMenu", "menu2"]]) {
+    await does(`a.${flag} = true`);
+    await page.waitForFunction((v) => window.__declare.find("app")[v]?.openT > 0.99, { timeout: 5000 }, view);
+    await does('a.log = ""');
+    await page.mouse.click(50, 35, { delay: 20 });
+    assert.equal(await does("return a.log"), "", `${view} open: the press is held back`);
+    // (that press closed what closes on one: taken away, and opened afresh)
+    await does(`window.__left = a.${view}; a.${flag} = false`);
+    await page.waitForFunction(() => window.__left == null || window.__left.exiting !== true, { timeout: 5000 });
+    await does(`a.${flag} = true`);
+    await page.waitForFunction((v) => window.__declare.find("app")[v]?.openT > 0.99, { timeout: 5000 }, view);
+    // (the App's name for it is empty at once; the view goes on, leaving)
+    await does(`a.log = ""; window.__left = a.${view}; a.${flag} = false`);
+    const left = await page.evaluate(() => window.__left.exiting);
+    await page.mouse.click(50, 35, { delay: 20 });
+    // (a menu goes at once at this width: it moves on a phone)
+    if (view !== "menu2") assert.equal(left, true, `${view} is still leaving`);
+    assert.equal(await does("return a.log"), "u", `${view} leaving: the button beneath is pressed`);
+    await page.waitForFunction(() => window.__left.exiting !== true, { timeout: 5000 });
+  }
+  await page.close();
+});
+
 await browser.close(); httpServer.close();
 summarize("overlay-press");

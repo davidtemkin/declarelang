@@ -374,7 +374,7 @@ export const View = defineClass("View", Node, {
     // the view's own animations it enters and exits with, and whether it is going now
     enterAnimation: { def: null, kind: "value" },
     exitAnimation: { def: null, kind: "value" },
-    // (gone, it leaves the open overlays, which list what is still drawn: outside.ts)
+    // (going, it leaves the open overlays; wanted again, it is back among them: outside.ts)
     exiting: { def: false, kind: "boolean", readOnly: true, put: (h) => {
       if (value(h, "outsidePress") !== "none" || value(h, "scrollBelow") !== "none") overlayMoved(h);
     } },

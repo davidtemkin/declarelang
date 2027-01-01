@@ -31,7 +31,7 @@ import { DeclareError, jsonBodyError, givenWidthMessage, insetOrRadiusMessage, t
 import { SCHEMAS, ABSTRACT_SCHEMAS, ABSTRACT_CONCRETE, attrType, isReadOnly, descendsFrom, eventOfHandler, eventsOf, handlerName, type ClassSchema, EVENT_PAYLOAD, BUILTIN_PROVIDED } from "./schema.js";
 import { Diag, nearestName } from "./diagnostics.js";
 import { RUNTIME_METHODS, runtimeFieldsOf, runtimeMethodsOf } from "./runtime-methods.js";
-import { cssAttributeHint, hintedForeignName, renamedClassMember } from "./teach.js";
+import { cssAttributeHint, hintedForeignName, htmlHandlerHint, renamedClassMember } from "./teach.js";
 import { autoIncludableNames } from "./include.js";
 import { libraryFileOf } from "./library-files.js";
 import { coerce, describeLiteral, noteLiteral, DECLARED_TYPE_NAMES, type AttrValue } from "./value.js";
@@ -1117,6 +1117,10 @@ function checkStateNode(
     if (parentSchema === null) continue;
     // A name the enclosing view does not declare would be a provided value, and
     // an override drives the view's own slots only (the engine's rule too).
+    if (attrType(parentSchema, a.name) === null && a.name === "when") {
+      errors.push(new DeclareError(`${el.tag} has no attribute 'when' — ${renamedClassMember(["State"], "when")}`, a.pos));
+      continue;
+    }
     if (attrType(parentSchema, a.name) === null) {
       errors.push(new DeclareError(stateProvidedMessage(el, a), a.value.pos));
       continue;
@@ -1744,6 +1748,9 @@ function attributeMiss(schema: ClassSchema, name: string): string {
   // only here, where it was the class's — elsewhere the name is free
   const renamed = renamedClassMember(chain, name);
   if (renamed !== "") return ` — ${renamed}`;
+  // a handler given a value (`onClick = { … }`, React's form): it is a method
+  const handler = eventsOf(schema).map(handlerName).find((h) => h.toLowerCase() === name.toLowerCase());
+  if (handler !== undefined) return ` — ${handler === name ? "" : `did you mean '${handler}'? `}${handler === name ? `'${name}'` : "It"} is a handler, which is a method: write '${handler}() { … }'`;
   const hint = cssAttributeHint(name);
   if (hint !== "") return hint;
   // A near-miss on a HINTED name answers with the hint, not the spelling —
@@ -1759,6 +1766,43 @@ function attributeMiss(schema: ClassSchema, name: string): string {
   }
   const near = nearestName(name, attrNames(schema));
   return near === null ? "" : ` — did you mean '${near}'?`;
+}
+
+/** The words CSS takes for a size, a place or a state, and what Declare takes. */
+const BARE_WORDS: Readonly<Record<string, string>> = {
+  auto: "leave it out: a size that isn't set follows the content",
+  right: "the far edge is 'end'", bottom: "the far edge is 'end'",
+  left: "the near edge is 0", top: "the near edge is 0",
+  hidden: "write false", none: "write null, or leave it out",
+};
+
+/** The suffix for a bare word where a value goes: in braces when it names
+ *  something there to read, else what the word means here, else nothing —
+ *  braces round a name that resolves to nothing only fail the next compile. */
+function bareWordHint(schema: ClassSchema, slot: string, word: string, text: boolean): string {
+  const reads = PROGRAM_NAMES.has(word) || attrType(schema, word) !== null;
+  const literal = text ? `"${word}" for the literal text` : "";
+  if (reads) return ` — write { ${word} } to read it in a constraint${text ? `, or ${literal}` : ""}`;
+  if (text) return ` — write ${literal}`;
+  const known = Object.hasOwn(BARE_WORDS, word) ? BARE_WORDS[word] : undefined;
+  if (known !== undefined && (word !== "hidden" || slot === "visible")) return ` — ${known}`;
+  return "";
+}
+
+/** The suffix for a name nothing else accounts for, when its value has a plain
+ *  type and the program's own code uses the name: `count = 0` is an attribute of its
+ *  own, written without one. A name no code uses (`bold = true`) gets nothing: declared,
+ *  it would compile and do nothing. */
+function ownAttribute(schema: ClassSchema, attr: Attr): string {
+  // (state lives on the App or a class of the program's; on a library field, `inputType` is another platform's name)
+  if (schema.name !== "App" && (schema.name in SCHEMAS || autoIncludableNames().includes(schema.name))) return "";
+  if (!AUTHOR_WORDS.has(attr.name)) return "";
+  const v = attr.value;
+  const [type, text] = v.kind === "number" && !v.hex ? ["number", String(v.value)]
+    : v.kind === "string" ? ["string", JSON.stringify(v.value.length > 24 ? "" : v.value)]
+    : v.kind === "ident" && (v.name === "true" || v.name === "false") ? ["boolean", v.name]
+    : [null, ""];
+  return type === null ? "" : `. To give this view an attribute of your own, declare it with its type: '${attr.name}: ${type} = ${text}'`;
 }
 
 /** The methods a built-in calls when a view declares one, which its runtime
@@ -1804,6 +1848,9 @@ function springEquivalent(stiffness: number, damping: number, mass: number): str
 }
 
 export function checkAttr(schema: ClassSchema, attr: Attr): CheckedAttr {
+  if (schema.name === "App" && (attr.name === "width" || attr.name === "height") && attr.value.kind === "percent") {
+    return { ok: false, error: new DeclareError(`App.${attr.name} = ${attr.value.value}%: the App has no parent to be a part of — leave ${attr.name} out, and the App fills the window`, attr.value.pos) };
+  }
   const why = withheldReason(schema, attr.name);
   if (why !== null) return { ok: false, error: new DeclareError(`${schema.name} has no '${attr.name}' — ${why}`, attr.pos) };
   const type = attrType(schema, attr.name);
@@ -1847,7 +1894,7 @@ export function checkAttr(schema: ClassSchema, attr: Attr): CheckedAttr {
     // Not a declared slot and not a built-in provided value: a genuine unknown
     // attribute — a typo (named with a near-miss), or a new provided value that
     // must be introduced with a type (`density: number = 2`) rather than bare.
-    return { ok: false, error: new DeclareError(`${schema.name} has no attribute '${attr.name}'${attributeMiss(schema, attr.name)}`, attr.pos) };
+    return { ok: false, error: new DeclareError(`${schema.name} has no attribute '${attr.name}'${attributeMiss(schema, attr.name) || ownAttribute(schema, attr)}`, attr.pos) };
   }
   if (isReadOnly(schema, attr.name)) {
     // The scroll facts get their own message: the natural mistake is to treat
@@ -1964,7 +2011,7 @@ export function checkAttr(schema: ClassSchema, attr: Attr): CheckedAttr {
     const hint = attr.value.kind === "ident" && (attr.value.name === "null" || attr.value.name === "undefined")
         ? ` — ${attr.name} can't be unset: leave it out to keep the value it has, or give it one`
       : attr.value.kind === "ident" && type.kind !== "enum"
-        ? ` — write { ${attr.value.name} } to read it in a constraint${type.kind === "string" ? `, or "${attr.value.name}" for the literal text` : ""}`
+        ? bareWordHint(schema, attr.name, attr.value.name, type.kind === "string")
         : "";
     return {
       ok: false,
@@ -2013,7 +2060,23 @@ function checkMethodHere(schema: ClassSchema, m: Method): CheckedMethod {
       m.pos
     ) };
   }
+  // the same dead member, written with HTML's capitals: `onclick()` for `onClick()`, or
+  // HTML's name for another event (`ondblclick`, `onmousedown`)
+  const handler = miscasedHandler(schema, m.name);
+  const html = handler === null ? htmlHandlerHint(m.name) : "";
+  if ((handler !== null || html !== "") && !AUTHOR_CALLS.has(m.name) && !AUTHOR_CALLS.has(schema.name + ":" + m.name)) {
+    return { ok: false, error: new DeclareError(
+      `${schema.name}.${m.name}(…) is never called — ${handler !== null ? `the handler is spelled '${handler}'. Rename it to '${handler}(…)'` : html}`, m.pos) };
+  }
   return r;
+}
+
+/** The handler of this class that `name` spells but for its capitals, or null. */
+function miscasedHandler(schema: ClassSchema, name: string): string | null {
+  if (!/^on/i.test(name)) return null;
+  const lower = name.toLowerCase();
+  const handler = eventsOf(schema).map(handlerName).find((h) => h.toLowerCase() === lower);
+  return handler === undefined || handler === name ? null : handler;
 }
 
 /** The value pattern's one trap, caught where it is written: a class whose
@@ -2314,10 +2377,25 @@ function checkTagStyleNames(program: Program): DeclareError[] {
  *  alive and says nothing of another class's. (Library code does not count where
  *  its file is known; where it is not, the scoping above is what keeps it out.) */
 let AUTHOR_CALLS: ReadonlySet<string> = new Set();
+/** Every name the program's own code says: set beside AUTHOR_CALLS, by the same scan. */
+let AUTHOR_WORDS = new Set<string>();
+/** Every attribute and child name the program declares. */
+let PROGRAM_NAMES = new Set<string>();
 /** Built-in class names a program class tried to take (see check()). */
 let REFUSED_TAGS: ReadonlySet<string> = new Set();
 function authorCalls(program: Program): Set<string> {
   const out = new Set<string>();
+  AUTHOR_WORDS = new Set();
+  PROGRAM_NAMES = new Set(["app", "parent", "classroot"]);
+  const names = (el: Element): void => {
+    for (const d of el.decls) PROGRAM_NAMES.add(d.name);
+    for (const c of el.children) { if (c.name !== null && c.name !== undefined) PROGRAM_NAMES.add(c.name); names(c); }
+  };
+  for (const c of program.classes) names(c.body);
+  names(program.root);
+  // what a script block declares at its top level is there to read, too
+  for (const b of program.scripts) for (const m of b.src.matchAll(/^[ \t]*(?:export\s+)?(?:const|let|var|function)\s+([A-Za-z_$][\w$]*)/gm)) PROGRAM_NAMES.add(m[1]);
+  const libraryNames = new Set<string>(autoIncludableNames());
   const byName = new Map(program.classes.map((c) => [c.name, c]));
   /** A named child of `el`, its own or one its class chain declares. */
   const childNamed = (el: Element, name: string): Element | null => {
@@ -2342,6 +2420,8 @@ function authorCalls(program: Program): Set<string> {
     }
   };
   const scan = (src: string, tags: readonly string[]): void => {
+    // (a class of the library is not the program's code)
+    if (!libraryNames.has(tags[tags.length - 1])) for (const m of src.matchAll(/(?<![\w$])[A-Za-z_$][\w$]*/g)) AUTHOR_WORDS.add(m[0]);
     for (const m of src.matchAll(/(?<![\w$])([A-Za-z_$][\w$]*)\s*\(/g)) {
       const before = src.slice(0, m.index);
       const dotted = /\??\.\s*$/.exec(before);

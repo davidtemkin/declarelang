@@ -488,6 +488,8 @@ export function checkDecl(
       // that works (`x: number = { provided("x", 1) }`).
       : d.def.kind === "call"
         ? diag` — a default that reads a value is a { } constraint: ${d.name}: ${d.type} = { ${d.def.name}(…) }`
+        : d.def.kind === "list"
+          ? diag` — a list of records is worked out in braces: ${d.name}: ${/\[\]\s*\??$/.test(d.type) ? d.type : "any[]"} = { [ … ] }`
         : "";
     return errT(
       diag`${owner}.${d.name}'s default expects ${c.expected}, got ${c.found ?? describeLiteral(d.def)}${hint}`,

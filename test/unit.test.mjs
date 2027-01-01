@@ -218,9 +218,9 @@ await test("check() passes a well-typed tree (empty error list)", () => {
 });
 
 await test("check() accepts every literal value type in one program", () => {
-  const src = `App [ width=240, height=50%, opacity=0.5, visible=true,
+  const src = `App [ width=240, height=80, opacity=0.5, visible=true,
     fill=navy,
-    View [ fill=#1E3A49 ],
+    View [ fill=#1E3A49, height=50% ],
     View [ fill=0x663399 ],
     View [ fill=null ] ]`;
   assert.deepEqual(check(parse(src)), []);
@@ -981,11 +981,8 @@ await test("buildProgram() requires the root to be App", async () => {
 });
 
 await test("a percent resolves against the parent; the root has none (R4)", async () => {
-  assert.deepEqual(check(parse("App [ width=50% ]")), []); // valid *source* — rootness is context
-  await assert.rejects(
-    async () => build("App [ width=50% ]"),
-    /App\.width = 50%: the root has no parent for a percent to resolve against \(line 1, col 13\)/
-  );
+  // an App is always the root, so the checker says it, before the program is started
+  assert.match(check(parse("App [ width=50% ]"))[0].message, /App\.width = 50%: the App has no parent to be a part of — leave width out, and the App fills the window \(line 1, col 13\)/);
   const app = buildProgram(await compiled("App [ width=200, height=80, View [ width=50%, height=25%, x=10% ] ]"));
   const child = app.children[0];
   assert.equal(child.width, 100, "50% of parent width");
@@ -1874,10 +1871,13 @@ await test("check(): a method named on… that answers no event is an ordinary m
 });
 
 await test("compile: an on… method that answers no event warns, naming the handler one slip away", async () => {
-  const r = await compile(`App [ width = 100, height = 100, onPointerdown(e: PointerEvent) { }, onTally(n: number) -> number { return n } ]`, {});
+  // the same letters in other capitals can only be the handler: refused, not warned about
+  const slip = await compile(`App [ width = 100, height = 100, onPointerdown(e: PointerEvent) { } ]`, {});
+  assert.ok(slip.errors.some((e) => /Rename it to 'onPointerDown/.test(e.message)), slip.errors.map((e) => e.message).join("\n"));
+  const r = await compile(`App [ width = 100, height = 100, onPointrDown(e: PointerEvent) { }, onTally(n: number) -> number { return n } ]`, {});
   assert.notEqual(r.source, null, r.errors.map((e) => e.message).join("; "));
   const w = r.warnings.map((e) => e.message);
-  assert.ok(w.some((m) => /'onPointerDown' is the handler, so 'onPointerdown' never fires/.test(m)), w.join("\n"));
+  assert.ok(w.some((m) => /'onPointerDown' is the handler, so 'onPointrDown' never fires/.test(m)), w.join("\n"));
   assert.ok(w.some((m) => /'onTally' is an ordinary method/.test(m)), w.join("\n"));
 });
 

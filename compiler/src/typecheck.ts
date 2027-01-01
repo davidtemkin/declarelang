@@ -350,7 +350,7 @@ export function typecheckBodies(text: string, program: Program, mainStart = 0, p
     if (dt !== undefined) {
       const m = /Cannot find name '([^']+)'/.exec(d.message);
       out.push(Diag.typeError(m !== null
-        ? `unknown type '${m[1]}' in '${dt.written}' — a declared type is TypeScript's: a built-in (string, Map, Record, Date, …), one of Declare's (Color, Length, …), a class, a schema, or a type a script block declares`
+        ? `unknown type '${m[1]}' in '${dt.written}' — a declared type is TypeScript's: a built-in (string, Map, Record, Date, …), one of Declare's (Color, Length, …), a class, a schema, or a type a script block declares. For records of your own, declare one above the App: schema ${m[1]} [ id: string, title: string ]`
         : dt.isDefault === true ? `this default is not a ${dt.written} — ${d.message}` : `the type '${dt.written}' — ${d.message}`, dt.pos, d.code));
       continue;
     }
@@ -651,6 +651,14 @@ function explainTs(d: TsDiag, u: Unit, synthTags: ReadonlyMap<string, string>, b
       if (m !== null) return `nothing named '${m[1]}' is a member of ${m[2]} — a member named by a written string is checked as a path is: v["${m[1]}"] is v.${m[1]}`;
       return msg;
     // The SEAM error — the body's value doesn't fit the slot's declared type.
+    case 2739:
+    case 2740:
+    case 2741:
+      if (u.slotTs !== null && /^Shadow\b/.test(u.slotTs)) return `${u.slot} takes a Shadow, which is built: { Shadow(0, 2, 8, "#00000026") } — across, down, blur and color`;
+      return msg;
+    case 2345:
+      if (/type 'Color'/.test(msg)) return `${msg.replace(/\s+/g, " ")} — a color in a body is a CSS color name or "#RRGGBB", with two more digits for its opacity: "#00000026"`;
+      return msg;
     case 2322:
       m = msg.match(/Type '(.+?)' is not assignable to type '(.+?)'/s);
       // `undefined` into "a T, or null" (a `T?` local, a `T | null`): Declare's
@@ -825,6 +833,9 @@ function explainTs(d: TsDiag, u: Unit, synthTags: ReadonlyMap<string, string>, b
         // (a schema's literal union, read as the key, names every value it may hold)
         if (m[2].trimStart().startsWith("{"))
           return `'${m[1]}' is not a member of ${quoteType(m[2])} — fix the name; or, where this is a lookup indexed by a value that can be '${m[1]}', add that entry, or type the lookup Record<string, …> so a missing key reads undefined and a ?? fallback takes it`;
+        // an event, or a library class that is no view: nothing can be declared on it here
+        if (/Event$/.test(m[2]) || (m[2] in SCHEMAS && !descendsFrom(SCHEMAS[m[2]], "View")))
+          return `'${m[1]}' is not a member of ${m[2]} — fix the name: npx declare-help ${m[2]} lists what it has`;
         return PRIMITIVE_TYPES.has(m[2])
           ? `'${m[1]}' is not a member of ${m[2]} — fix the name, or widen the type it was read through`
           : `'${m[1]}' is not a member of ${quoteType(m[2])} — declare it (${m[1]}: <type> = …) or fix the name`;
@@ -842,6 +853,7 @@ function explainTs(d: TsDiag, u: Unit, synthTags: ReadonlyMap<string, string>, b
     case 2540:
       m = msg.match(/Cannot assign to '(.+?)'/s);
       if (m?.[1] === "value") return `'value' is read-only — data changes through the verbs: set(path, v) writes one place, set([], v) replaces the whole document, insert/removeAt/move reshape arrays; a source's value changes by arrival (fetch/reload)`;
+      if (m?.[1] === "scrollY" || m?.[1] === "scrollX") return `'${m[1]}' is read-only: it says where the pane is — to move it, call scrollTo(${m[1] === "scrollY" ? "0" : "{ x: 0 }"})`;
       if (m !== null) return `'${m[1]}' is read-only — a fact the class maintains; write the thing it derives from, not the fact`;
       return msg;
     // `T?` inside a body: the declaration sugar is not TypeScript, and tsc's
@@ -904,6 +916,11 @@ function explainTs(d: TsDiag, u: Unit, synthTags: ReadonlyMap<string, string>, b
     // which is right depends on who knows: the body can check, or the signature
     // can drop the `?` and make the CALLER guarantee it — except for a child
     // built only while a State or `exists` applies, which no type can promise.
+    // the same, of something with no name to say (`theme.accent`, a theme that may be none)
+    case 2531:
+    case 2532:
+    case 2533:
+      return `what is read here may be absent — check it first ('?.', or 'if (x != null) …')${/(?<![\w$.@])(?:app\s*\.\s*|this\s*\.\s*)?theme\s*\./.test(u.src ?? "") ? `. To read a setting of the theme in force, write @theme: '@theme.colorAccent'` : ""}`;
     case 18047:
     case 18048:
       m = msg.match(/'(.+?)' is possibly '(null|undefined)'/s);

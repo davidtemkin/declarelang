@@ -171,9 +171,7 @@ showing, with a reason beside it. The next `fetch()` clears it.
 `onLoad` answers success, and `failed` answers the rest. Show a failure with a constraint
 on it (`visible = { app.save.failed }`, `text = { app.save.error }`); to act once when a
 request is refused — move focus to the field the server named, put back what it turned
-down — declare `trackChanges = ["failed"]` and an `onChange` on the source, and act when
-`failed` is true. Each refusal is a change, a second one included, since every `fetch()`
-clears it first.
+down — declare `onError` on the source. It runs for each refusal, a second one included.
 
 ## failure
 Why the last request failed, as one of a closed set — what to do next differs by kind, and

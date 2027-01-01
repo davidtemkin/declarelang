@@ -82,8 +82,15 @@ being correct, and less and less of that code is read by a person.
 
 In Declare, the things an interface is made of are part of the language: views, layout, state,
 motion, themes. So the compiler can check them, and when something is wrong it says what, and how
-to fix it. What makes a program easy to check also makes it short, and readable by the person who
-has to judge it.
+to fix it. Write `background` in the program above, as you would in CSS, and it answers:
+
+```text
+App has no attribute 'background' — use 'fill': a color, or a Gradient.linear(…)
+[DECLARE2000] (line 1, col 34)
+```
+
+What makes a program easy to check also makes it short, and readable by the person who has to
+judge it.
 
 The calendar is an example. Its four views are one surface that zooms continuously, and you can
 interrupt it at any point. It is <!--stat:calendar.code-->593<!--/stat--> lines of Declare.

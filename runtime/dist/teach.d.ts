@@ -13,6 +13,11 @@ export declare const RENAMED_CLASS_MEMBERS: Readonly<Record<string, Readonly<Rec
 export declare function renamedClassMember(chain: readonly string[], name: string): string;
 /** The hint for a name read on a node, or "". */
 export declare function memberHint(name: string): string;
+/** What Declare calls a view another platform names `tag`, or "". */
+export declare function foreignViewHint(tag: string): string;
+/** What to write for one of HTML's handler attributes used as a method name in
+ *  HTML's own lower case (`ondblclick`, `onmousedown`), or "". */
+export declare function htmlHandlerHint(name: string): string;
 /** The hint for an unknown attribute name, or "" when the table has none. */
 export declare function cssAttributeHint(name: string): string;
 /** The hint-table key a near-missed foreign name routes to, or null.

@@ -797,7 +797,12 @@ function tokenize(src: string): Token[] {
       tokens.push({ kind: "arrow", text: "->", pos: start });
       continue;
     }
-    throw new DeclareError(`unexpected character '${c}'`, start);
+    throw new DeclareError(`unexpected character '${c}'${
+      c === "-" && /[A-Za-z]/.test(src[i - 1] ?? "") && /[A-Za-z]/.test(src[i + 1] ?? "") ? " — a name here is one word, its parts marked by capitals: fontSize for font-size"
+      : c === "+" || c === "-" || c === "*" || c === "/" ? " — a value worked out goes in braces: { parent.width - 20 }, { \"$\" + :price }"
+      : c === ";" ? " — members are separated by commas"
+      : c === "<" ? " — a view is written by its name and brackets: Text [ text = \"hello\" ]"
+      : ""}`, start);
   }
 
   tokens.push({ kind: "eof", text: "", pos: here() });
@@ -1278,12 +1283,32 @@ class Parser {
         );
       }
       if (this.peek().kind !== "rbracket" && this.peek().kind !== "eof") {
-        this.errors.push(new DeclareError(
-          `members are separated by commas — add ',' before '${this.peek().text || this.peek().kind}'`,
-          this.peek().pos
-        ));
+        this.errors.push(new DeclareError(this.gluedMembers(), this.peek().pos));
       }
     }
+  }
+
+  /** Two members with nothing between them: a missing comma, unless the two
+   *  words are another language's one (`10px`, `let count`, `function go()`). */
+  private gluedMembers(): string {
+    const before = this.previous(), here = this.peek();
+    const word = here.text || here.kind;
+    if (before.kind === "number" && here.kind === "ident" && /^(px|em|rem|pt|vh|vw|ms|s|deg)$/.test(here.text)) {
+      const n = Number(before.text), unit = here.text, written = `${before.text}${unit}`;
+      const side = unit === "vh" ? "height" : "width";
+      // the number to write where the unit is not already Declare's (pixels, milliseconds, degrees)
+      if (unit === "vh" || unit === "vw") return `a number has no unit here — for ${written}, write { app.${side}${n === 100 ? "" : ` * ${n / 100}`} }`;
+      if (unit === "s") return `a number has no unit here — a time is in milliseconds: write ${Math.round(n * 1000)}, not ${written}`;
+      if (unit === "em" || unit === "rem") return `a number has no unit here — a size is in pixels: write ${Math.round(n * 16)}, not ${written}`;
+      return `a number has no unit here — write ${before.text}, not ${written}`;
+    }
+    if (before.kind === "ident" && here.kind === "ident") {
+      if (/^(let|const|var)$/.test(before.text)) return `an attribute is declared by its name and type, without '${before.text}': '${word}: number = 0'`;
+      if (before.text === "function") return `a method is declared by its name, without 'function': '${word}() { … }'`;
+      if (before.text === "get") return `a value worked out from others is an attribute: '${word}: number = { … }', with no 'get'`;
+      if (before.text === "async") return `a method is not marked 'async' — drop the word. A request is a DataSource, whose onLoad() runs as the reply lands`;
+    }
+    return `members are separated by commas — add ',' before '${word}'`;
   }
 
   parseLiteral(): Literal {
@@ -1478,6 +1503,9 @@ class Parser {
   private parsePath(pos: Pos): Literal {
     // `:@` — the record itself (JSONPath's current node); selectors may follow
     const at = this.peek().kind === "at" ? this.next() : null;
+    if (at === null && this.peek().kind === "lbracket") {
+      throw new DeclareError("a list that is itself the record in force is ':@[]' — ':name[]' is a list the record holds", this.peek().pos);
+    }
     const first = at ?? this.expect("ident", "a field name after ':' (or '@', the record itself)");
     let path = at !== null ? "@" : first.text;
     const plan: PathSeg[] = at !== null ? [] : [first.text];
@@ -2026,6 +2054,9 @@ export function parseProgram(source: string): Program {
     const up = left.pos.line - closed.pos.line;
     const err = new DeclareError(`expected end of input, got '${left.text || left.kind}' — the ${root.tag}'s body ended at the ']' of \`${line.length > 60 ? line.slice(0, 59) + "…" : line}\`${up > 0 ? ` (${up} line${up === 1 ? "" : "s"} up)` : ""}; if the body goes on past it, a ']' at or before it closes one bracket too many`, left.pos);
     throw p.errors.length > 0 ? new DeclareErrors([...p.errors, err]) : err;
+  }
+  if (closed.kind === "ident" && (left.kind === "code" || left.text === "(")) {
+    throw new DeclareError(`${root.tag}'s body goes in square brackets: '${root.tag} [ … ]'`, left.pos);
   }
   p.expect("eof", "end of input");
   if (p.errors.length > 0) throw new DeclareErrors(p.errors);

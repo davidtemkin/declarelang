@@ -65,7 +65,7 @@ does for a field that takes typing. The focus ring follows it, and so does an `A
 header's focus edge.
 
 ## iconLeft
-A decorative icon for the leading slot, **named by class** (`iconLeft = "TrashIcon"`),
+A decorative icon for the leading slot, **named by class** (`iconLeft = "DeleteIcon"`),
 not nested as a child — a control is a leaf, and a name is the one form where authored
 and data-bound are the same mechanism (`iconLeft = { "" + :icon }` in a replicated
 toolbar). Control only declares the attribute; the concrete control lays it out. A
@@ -242,7 +242,7 @@ class Control [
     // Icons by class name, resolved through the tag registry. A name rather than
     // a child because a control is a leaf — everything else about it is an
     // attribute — and because an attribute is the one form where authored and
-    // bound are the same mechanism: `iconLeft = "TrashIcon"` and
+    // bound are the same mechanism: `iconLeft = "DeleteIcon"` and
     // `iconLeft = { "" + :icon }` in a replicated toolbar are one attribute.
 
     iconLeft:  string = "",

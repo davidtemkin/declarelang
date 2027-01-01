@@ -329,7 +329,7 @@ export interface AutoIncludeHost extends IncludeHost {
   resolveLibrary(path: string): Resolved | null | Promise<Resolved | null>;
 }
 
-/** The attributes that name an icon by its class: written as a word (`iconLeft = "TrashIcon"`), the class
+/** The attributes that name an icon by its class: written as a word (`iconLeft = "DeleteIcon"`), the class
  *  is referenced as a child's tag is. (A computed name is what `use [ … ]` is for.) */
 const NAMES_A_CLASS: ReadonlySet<string> = new Set(["iconLeft", "iconRight"]);
 

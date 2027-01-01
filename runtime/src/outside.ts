@@ -38,10 +38,14 @@ const OPEN: View[] = [];
 
 const policyOf = (v: View): boolean => v.outsidePress !== "none" || v.scrollBelow !== "none";
 
-/** Is the view shown — itself and every ancestor it paints under visible? */
+/** Is the view on its way out, still drawn? It is inert (engine/exit.ts): what is beneath it
+ *  takes the press, the scroll and the hover at once, as if it were gone. */
+const leaving = (v: View): boolean => (v as unknown as { exiting?: unknown }).exiting === true;
+
+/** Is the view shown — itself and every ancestor it paints under visible, and none leaving? */
 function shown(v: View): boolean {
   for (let n: InteractionView | null = v as unknown as InteractionView; n !== null; n = paintParentOf(n)) {
-    if (!drawn(n as unknown as View)) return false;
+    if (!drawn(n as unknown as View) || leaving(n as unknown as View)) return false;
   }
   return true;
 }
@@ -50,7 +54,7 @@ function shown(v: View): boolean {
  *  comes to be shown goes on top. */
 export function noteOverlay(v: View): void {
   const i = OPEN.indexOf(v);
-  const open = policyOf(v) && drawn(v);
+  const open = policyOf(v) && drawn(v) && !leaving(v);
   if (open && i < 0) OPEN.push(v);
   else if (!open && i >= 0) OPEN.splice(i, 1);
   tellCovered();

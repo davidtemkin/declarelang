@@ -397,7 +397,10 @@ export function parseLiteral(type: AttrType, lit: Literal): Coerced {
       if (lit.kind === "ident" && lit.name === "null") {
         return type.required === true ? fail(diag`a ${type.of} — declared without '?', so never empty; write '${type.of}?' to let it be null`) : ok(null);
       }
-      return fail(diag`a ${type.of} (a member like 'layout: SimpleLayout [ … ]'), or null for none`);
+      return fail(type.of === "Theme"
+        ? "a Theme (a member, 'theme: SanFrancisco [ appearance = \"dark\" ]', or one held elsewhere, 'theme = { app.night }'), or null for none"
+        : type.of === "Layout" ? "a Layout (a member like 'layout: SimpleLayout [ … ]'), or null for none"
+        : diag`a ${type.of} (a member written '…: ${type.of} [ … ]'), or null for none`);
     case "cursor":
       // `null` is the one coercible form ("no cursor"); `:path` and `{ }`
       // are standing relationships check.ts routes before coercion.

@@ -538,6 +538,9 @@ for (const name of TARGETS) {
 // declaration (unlike the built-ins, where prose gates @api). Parsed with a
 // throwaway `App []` root so the program parser accepts a class-only file, and
 // emitted in the SAME node shape so the reference and tree treat them uniformly.
+/** A body as its author wrote it: the parser keeps a provided value (`@theme`) under its internal
+ *  mark, `$theme`. A name after a `.` (`this.$data`) is the runtime's own, and stays. */
+const asWritten = (src) => src.replace(/(?<![\w$.])\$(?=[A-Za-z_])/g, "@");
 const renderDefault = (def) =>
   !def ? null
   : def.kind === "string" ? JSON.stringify(def.value)
@@ -820,7 +823,7 @@ for (const c of Object.values(nodes)) {
     const anc = nodes[`${from}.${set.name}`];
     let text;
     if (set.value?.kind === "code") {
-      const lines = set.value.src.replace(/^ /, "").replace(/ $/, "").split("\n");
+      const lines = asWritten(set.value.src).replace(/^ /, "").replace(/ $/, "").split("\n");
       text = "{ " + lines.map((l, i) => (i === 0 ? l : l.replace(new RegExp("^ {0," + set.col + "}"), ""))).join("\n") + " }";
     } else if (set.value?.kind === "written") text = set.value.text;
     else text = renderDefault(set.value);

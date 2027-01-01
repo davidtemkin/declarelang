@@ -596,7 +596,7 @@ await test("a held Dataset's typed value is non-null; a DataSource's stays nulla
     App [ width = 100, height = 100,
       s: DataSource [ url = "/w.json", schema = Week ],
       t: Text [ text = { "" + app.s.value.count } ] ]`);
-  assert.ok((src.errors ?? []).some((e) => /possibly 'null'/.test(e.message)), "a DataSource's value may be null");
+  assert.ok((src.errors ?? []).some((e) => /may be absent/.test(e.message)), "a DataSource's value may be null");
 });
 
 // Its own onLoad runs when the value has landed: there it is not null, in a

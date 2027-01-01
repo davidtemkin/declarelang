@@ -57,6 +57,76 @@ await test("unknown attribute: a typo for nothing gets no guess", async () => {
   await silent(`App [ zap = 1 ]`, "did you mean");
 });
 
+await test("a handler written with HTML's capitals is refused, unless the program calls it", async () => {
+  await says(`App [ n: number = 0, onclick() { n = n + 1 } ]`, "Rename it to 'onClick(…)'");
+  await says(`App [ n: number = 0, ondblclick() { n = n + 1 } ]`, "use 'onDoubleClick'");
+  await says(`App [ n: number = 0, onmousedown() { n = n + 1 } ]`, "use 'onPointerDown'");
+  await silent(`App [ n: number = 0, onclick() { n = n + 1 }, onClick() { this.onclick() } ]`, "is never called");
+});
+
+await test("the forms other platforms write are answered with Declare's", async () => {
+  await says(`App [ n: number = 0, View [ onClick = { app.n = 1 } ] ]`, "is a method: write 'onClick() { … }'");
+  await says(`App [ VStack [ ] ]`, "axis = y");
+  await says(`App [ div [ ] ]`, "a box is 'View'");
+  await says(`App [ Label [ ] ]`, "are 'Text'");
+  await says(`App [ View [ right = 0 ] ]`, "'x = end'");
+  await says(`App [ Text [ href = "/a", text = "x" ] ]`, "use 'link'");
+  await says(`App [ Image [ src = "a.png" ] ]`, "use 'source'");
+  await says(`App [ Button [ text = "Go" ] ]`, "use 'label'");
+  await silent(`App [ Button [ text = "Go" ] ]`, "declare it with its type");
+  await says(`App [ let count: number = 0 ]`, "without 'let'");
+  await says(`App [ function go() { } ]`, "without 'function'");
+  await says(`App [ View [ width = 10px ] ]`, "write 10, not 10px");
+  await says(`App { width = 10 }`, "goes in square brackets");
+  await says(`App [ View [ width = 10 height = 10 ] ]`, "add ',' before 'height'");
+});
+
+await test("advice holds when it is followed literally", async () => {
+  // braces are offered only round a name there is something to read
+  await silent(`App [ Text [ x = right, text = "a" ] ]`, "{ right }");
+  await says(`App [ Text [ x = right, text = "a" ] ]`, "'end'");
+  await says(`App [ far: number = 3, Text [ x = far, text = "a" ] ]`, "{ far }");
+  await says(`script { const W = 40 }\nApp [ View [ width = W ] ]`, "{ W }");
+  // a unit that is not Declare's own is converted, not dropped
+  await says(`App [ View [ height = 50vh ] ]`, "{ app.height * 0.5 }");
+  await says(`App [ n: number = 0.3s ]`, "write 300");
+  await says(`App [ Text [ fontSize = 2rem, text = "a" ] ]`, "write 32");
+  await says(`App [ View [ width = 100% - 20 ] ]`, "goes in braces");
+  await says(`App [ Text [ font-size = 12 ] ]`, "fontSize for font-size");
+  // nothing can be declared on an event or a data source
+  await says(`App [ onClick(e: PointerEvent) { const n = e.clientX } ]`, "use 'x'");
+  await silent(`App [ onClick(e: PointerEvent) { const n = e.zork } ]`, "declare it");
+  await says(`App [ s: DataSource [ url = "a.json" ], n: number = { app.s.data ? 1 : 0 } ]`, "use 'value'");
+  await says(`App [ on: boolean = false, State [ when = { on }, fill = red ] ]`, "use 'applied'");
+  await says(`App [ v: View [ scrolls = y, height = 9, onClick() { app.v.scrollY = 0 } ] ]`, "scrollTo(0)");
+  await says(`App [ width = 100% ]`, "the App fills the window");
+  await says(`App [ t: any[] = [ { a: 1 } ] ]`, "t: any[] = { [ … ] }");
+  await says(`App [ t: any[] = { [] }, View [ datapath = { app.t }, Text [ datapath = :[], text = "a" ] ] ]`, "':@[]'");
+  await says(`App [ theme = dark ]`, "theme: SanFrancisco");
+});
+
+const warned = async (src, code) => (await compile(src)).warnings.filter((w) => w.code === code).map((w) => w.message);
+await test("a plain string holding a name of the program's in braces is DECLARE4056", async () => {
+  assert.match((await warned('App [ n: number = 0, Text [ text = "Count: {n}" ] ]', "DECLARE4056"))[0], /text = \{ `Count: \$\{n\}` \}/);
+  assert.equal((await warned('App [ n: number = 0, Text [ text = "Count: ${app.n}" ] ]', "DECLARE4056")).length, 1);
+  assert.deepEqual(await warned('App [ n: number = 0, Text [ text = "a {word} in braces" ] ]', "DECLARE4056"), []);
+  // spaced as code is written: a label that shows the code
+  assert.deepEqual(await warned('App [ n: number = 0, Text [ text = "width = { app.n }" ] ]', "DECLARE4056"), []);
+});
+await test("press() on a view that is no Control is DECLARE4055, unless the program calls it", async () => {
+  assert.equal((await warned("App [ n: number = 0, View [ press() { app.n = 1 } ] ]", "DECLARE4055")).length, 1);
+  assert.deepEqual(await warned("App [ n: number = 0, Control [ accessibilityRole = button, press() { app.n = 1 } ] ]", "DECLARE4055"), []);
+  assert.deepEqual(await warned("App [ n: number = 0, v: View [ press() { app.n = 1 }, onClick() { this.press() } ] ]", "DECLARE4055"), []);
+});
+
+await test("an attribute of the program's own, written without a type, is told how to declare it", async () => {
+  await says(`App [ count = 0, onClick() { count = count + 1 } ]`, "declare it with its type: 'count: number = 0'");
+  // a name no code uses is a mistake about the class: declared, it would do nothing
+  await silent(`App [ Text [ bold = true, text = "x" ] ]`, "declare it with its type");
+  await silent(`App [ inputType: string = "", TextInput [ inputType = "email" ], onClick() { inputType = "a" } ]`, "To give this view");
+  await says(`App [ Text [ align = center, text = "x" ] ]`, "'textAlign'");
+});
+
 // ── the hint tables outrank edit distance ────────────────────────────────────
 // They know INTENT; edit distance only knows letters. A hinted name that is
 // ALSO a real Declare name answers as itself (the collision is supported —

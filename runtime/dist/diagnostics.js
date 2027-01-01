@@ -31,7 +31,7 @@
 // and the migration to specific codes is incremental.
 import { DeclareError, describePos } from "./errors.js";
 import { notIncluded } from "./library-files.js";
-import { memberHint } from "./teach.js";
+import { foreignViewHint, memberHint } from "./teach.js";
 // ── Codes ───────────────────────────────────────────────────────────────────
 // The phase base (the "un-migrated" fallback) plus the specific codes the
 // recurring families own. `DIAGNOSTIC_CATALOG` (bottom) enumerates them all —
@@ -210,6 +210,10 @@ export const Diag = {
         const kind = Object.hasOwn(NOT_A_CLASS, tag) ? NOT_A_CLASS[tag] : undefined;
         if (kind !== undefined)
             return err(code4(2001), `'${tag} [ … ]' places nothing — ${kind}`, pos);
+        // a view under the name another platform gives it, before any near spelling (`div` is not `Divider`)
+        const foreign = foreignViewHint(tag);
+        if (foreign !== "")
+            return err(code4(2001), `unknown class '${tag}' — ${foreign}`, pos);
         // A name that other names EXTEND is offered whole — see extensionsOf. This
         // replaces a table of former spellings: the language ships one current
         // surface, so a diagnostic states what IS, never what a name used to be.
@@ -327,6 +331,11 @@ export const Diag = {
     // the class is used replaces that one, and the list then reads another record — nothing, where the
     // record has no such field — with no error to say so.
     datapathReplacesOwnList: (cls, from, list, field, pos) => err(code4(4054), `the datapath written here replaces the one ${from === cls ? `${cls} sets itself` : `${cls} has from ${from}`}, which its list ':${list}[]' reads — the list now looks for '${field}' in this record, and shows nothing if there is none. To let ${cls} take a record and keep its own list, put the list in a view inside ${from} and set ${from}'s datapath on that view`, pos),
+    // A WARNING: press() on a view that is no Control. A Control's press() is run by a click, Enter
+    // and Space; a plain view has no such method, so one declared there is never run.
+    pressOffControl: (owner, pos) => err(code4(4055), `press() on ${owner} is never called: it is a Control's, and ${owner} is not one — use 'onClick() { … }', or make this a Control, which the keyboard presses too`, pos),
+    // A WARNING: a plain string that holds a name of the program's in braces, as a template would.
+    bracesInString: (slot, written, template, pos) => err(code4(4056), `this shows ${written} as written: a string in quotes fills nothing in — write ${slot} = { \`${template}\` }`, pos),
     inheritedModeOverrides: (cls, token, mode, from, pos) => err(code4(4051), `${cls} sets '${token}', which ${from}'s '${mode}' mode also sets — while that mode applies, its '${token}' shows, not ${cls}'s. To set it in that mode too, give ${cls} a State of its own for that mode that sets it`, pos),
     // A WARNING: an Animator (or AnimatorGroup) the program never starts.
     // `started` is the request and start() is the verb; with neither, the element
@@ -598,6 +607,8 @@ export const DIAGNOSTIC_CATALOG = [
     { code: code4(4050), phase: "name", summary: "adjusted() fixes a token one of the theme's modes changes: it stays as written in that mode too (hint)" },
     { code: code4(4051), phase: "name", summary: "a theme class sets a token one of its base's modes also sets: while that mode applies, the mode's value shows (hint)" },
     { code: code4(4052), phase: "name", summary: "a color a view writes that the program's own theme class gives a role: read the role instead (hint)" },
+    { code: code4(4055), phase: "name", summary: "press() on a view that is not a Control — nothing calls it (warning)" },
+    { code: code4(4056), phase: "name", summary: "a plain string holds a program's name in braces — shown as written, not filled in (warning)" },
     { code: code4(4053), phase: "name", summary: "a theme class's own setting that duplicates a role, by its name or by a color the class gives the role (hint)" },
     { code: code4(4014), phase: "name", summary: "afterDelay() in a { } value — a value computes and never waits" },
     { code: code4(4015), phase: "name", summary: "a class, schema, theme or style takes a name TypeScript's standard library or Declare's own types declare" },

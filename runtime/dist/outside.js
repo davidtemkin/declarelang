@@ -33,10 +33,13 @@ import { leafAt, pressSwallowed, paintParentOf, paintsAbove, rootToLocal, provid
 /** The open overlays, oldest first. */
 const OPEN = [];
 const policyOf = (v) => v.outsidePress !== "none" || v.scrollBelow !== "none";
-/** Is the view shown — itself and every ancestor it paints under visible? */
+/** Is the view on its way out, still drawn? It is inert (engine/exit.ts): what is beneath it
+ *  takes the press, the scroll and the hover at once, as if it were gone. */
+const leaving = (v) => v.exiting === true;
+/** Is the view shown — itself and every ancestor it paints under visible, and none leaving? */
 function shown(v) {
     for (let n = v; n !== null; n = paintParentOf(n)) {
-        if (!drawn(n))
+        if (!drawn(n) || leaving(n))
             return false;
     }
     return true;
@@ -45,7 +48,7 @@ function shown(v) {
  *  comes to be shown goes on top. */
 export function noteOverlay(v) {
     const i = OPEN.indexOf(v);
-    const open = policyOf(v) && drawn(v);
+    const open = policyOf(v) && drawn(v) && !leaving(v);
     if (open && i < 0)
         OPEN.push(v);
     else if (!open && i >= 0)

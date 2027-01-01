@@ -125,7 +125,7 @@ beside a muted label goes muted on its own; set `ink` to override.
 # IconHost — a named icon, materialized
 
 Turns an icon's class name into a live view. A control names its icon
-(`iconLeft = "TrashIcon"`) rather than nesting one: a control is a leaf, and a name is
+(`iconLeft = "DeleteIcon"`) rather than nesting one: a control is a leaf, and a name is
 the one form that is the same whether it is written or read from data. `IconHost`
 builds the named icon as a child of that class (`classFor`).
 
@@ -137,7 +137,7 @@ icon, and when the name changes the icon is built again as the new one: a play/p
 is one host whose `kind` changes.
 
 ## kind
-The icon **class name** to build (`"TrashIcon"`). `""` builds nothing and the host
+The icon **class name** to build (`"DeleteIcon"`). `""` builds nothing and the host
 collapses to zero width, so an icon-less control needs no special case. A new name builds
 the new icon (its child `_icon`, rebuilt as the new class). A name that is only ever computed
 needs `use [ Name ]` to survive the build.

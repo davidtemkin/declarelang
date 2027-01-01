@@ -1,7 +1,7 @@
 {
  "meta": {
   "version": 1,
-  "buildId": "7adc5bb718c7",
+  "buildId": "9456e42c889d",
   "note": "The documentation model for tools, read from disk: declare-help, the link check, the eval harness, and any agent. It holds the reference by name (a class lists its members as ids to look up there), the spine, the types, the tenets and the guide's list. The docs app and the desktop read files of their own, written in the same pass: apps/docs/docs-index.json and pages/, which also hold the language forms, and apps/desktop/docs-tree.json.",
   "pipeline": {
    "assembledFrom": [
@@ -7909,6 +7909,8 @@
     "DECLARE4052",
     "DECLARE4053",
     "DECLARE4054",
+    "DECLARE4055",
+    "DECLARE4056",
     "DECLARE5000",
     "DECLARE5001",
     "DECLARE5002",
@@ -8220,133 +8222,145 @@
     "message": "….… = :…: a state override is a value or a { }, not a data read",
     "at": "check.ts:1112"
    },
+   "E282A4C": {
+    "message": "… has no attribute 'when' — …",
+    "at": "check.ts:1121"
+   },
    "EDA99F5": {
     "message": "a state cannot swap '…' in — an override drives the view's attribute values, not its layout. Keep one layout and constrain geometry off the state's flag, or reassign the view's layout in an onApply()/onRemove() handler",
-    "at": "check.ts:1138"
+    "at": "check.ts:1142"
    },
    "E96308E": {
     "message": "an … coordinates animators — '…' is not an Animator or AnimatorGroup",
-    "at": "check.ts:1221"
+    "at": "check.ts:1225"
    },
    "E7A88DD": {
     "message": "….attribute = …: … has no attribute '…' to animate",
-    "at": "check.ts:1245"
+    "at": "check.ts:1249"
    },
    "EADF6A3": {
     "message": "….attribute = …: only numeric attributes animate — ….… is not a number",
-    "at": "check.ts:1252"
+    "at": "check.ts:1256"
    },
    "EC6298D": {
     "message": "….… expects a … — '…' is not one",
-    "at": "check.ts:1276"
+    "at": "check.ts:1280"
    },
    "E3BF168": {
     "message": "….…: 'Layout' is the abstract base — it names no arrangement. Use a concrete strategy (SimpleLayout, WrappingLayout, …) or a class extending Layout that supplies place()",
-    "at": "check.ts:1280"
+    "at": "check.ts:1284"
    },
    "E341231": {
     "message": "a layout takes [ ] members, not a { } body",
-    "at": "check.ts:1286"
+    "at": "check.ts:1290"
    },
    "E4B6663": {
     "message": "….…: a layout declares no new attributes",
-    "at": "check.ts:1289"
+    "at": "check.ts:1293"
    },
    "E96EB39": {
     "message": "….…: a layout has no methods — it takes literal attributes only",
-    "at": "check.ts:1292"
+    "at": "check.ts:1296"
    },
    "ED0ED3F": {
     "message": "a layout has no children — it arranges its view's",
-    "at": "check.ts:1295"
+    "at": "check.ts:1299"
    },
    "E340044": {
     "message": "….… = :…: a layout attribute takes a literal or { } (a :path cursor cannot bind a layout)",
-    "at": "check.ts:1300"
+    "at": "check.ts:1304"
    },
    "EFACE75": {
     "message": "ResponsiveLayout.align = none — a ResponsiveLayout places both axes of its children, so it always says where they sit across the flow: start, center, end or baseline",
-    "at": "check.ts:1594"
+    "at": "check.ts:1598"
+   },
+   "E19E003": {
+    "message": "App.… = …%: the App has no parent to be a part of — leave … out, and the App fills the window",
+    "at": "check.ts:1852"
    },
    "E851AAF": {
     "message": "… has no '…' — …",
-    "at": "check.ts:1808"
+    "at": "check.ts:1855"
    },
    "E37707E": {
     "message": "….… = { … } …",
-    "at": "check.ts:1821"
+    "at": "check.ts:1868"
    },
    "E1E0305": {
     "message": "….… = :…: a provided value is a plain value or a { }, not a datapath",
-    "at": "check.ts:1825"
+    "at": "check.ts:1872"
    },
    "EFC5BF8": {
     "message": "….… = …: a provided value is a number, string, boolean, color, a value constructor (gradient/stroke/shadow/frost), an enum token, or a list of them — this one would provide nothing",
-    "at": "check.ts:1840"
+    "at": "check.ts:1887"
    },
    "EF1720E": {
     "message": "… has no attribute '…'…",
-    "at": "check.ts:1850"
+    "at": "check.ts:1897"
    },
    "EE830AA": {
     "message": "….clip = false: an App is clipped by definition — overflow along a declared scroll axis is the page's scroll range, and everything else is out of frame. Remove the attribute (a path clip is still legal).",
-    "at": "check.ts:1876"
+    "at": "check.ts:1923"
    },
    "E203CEC": {
     "message": "….… = { … }: the layout attribute takes a member ('…: SimpleLayout [ … ]') or null — a layout attaches; it is not a pointer to swap by constraint",
-    "at": "check.ts:1892"
+    "at": "check.ts:1939"
    },
    "EBDD2EA": {
     "message": "….… expects a … — a :path reads data",
-    "at": "check.ts:1917"
+    "at": "check.ts:1964"
    },
    "E79EF80": {
     "message": "….… = :…[] — a many-path replicates, which is 'datapath's meaning; any other attribute reads a single :path",
-    "at": "check.ts:1926"
+    "at": "check.ts:1973"
    },
    "EB5F2C0": {
     "message": "datapath = :… — a cursor is ONE place; …. Read it as a value, or replicate over it: datapath = :…[]",
-    "at": "check.ts:1943"
+    "at": "check.ts:1990"
    },
    "E3C4A8C": {
     "message": "….… = …).align}: the position literals center | end are legal on x and y only — a size wants a number or a percent (width = 100%)",
-    "at": "check.ts:1955"
+    "at": "check.ts:2002"
    },
    "EFAB76E": {
     "message": "….… expects …, got ……",
-    "at": "check.ts:1972"
+    "at": "check.ts:2019"
+   },
+   "ED63263": {
+    "message": "….…(…) is never called — …'. Rename it to '…(…)'` : html}",
+    "at": "check.ts:2069"
    },
    "EABF220": {
     "message": "… names one of this view's own animations, written bare: '… = presence', or a list of them: '[fade, drop]', or chooses one as it goes: '… = { parked ? null : presence }'",
-    "at": "check.ts:2214"
+    "at": "check.ts:2277"
    },
    "EB72EC4": {
     "message": "… = … — this view has no member named '…'; name one of its own animations: '…: Spring [ attribute = t, to = { exiting ? 0 : 1 } ]'",
-    "at": "check.ts:2217"
+    "at": "check.ts:2280"
    },
    "E0750DC": {
     "message": "… = … — '…' is a …, not an animation; name a Spring, an Animator or an AnimatorGroup of this view",
-    "at": "check.ts:2218"
+    "at": "check.ts:2281"
    },
    "E9BFCB0": {
     "message": "enterAnimation = … — '…' starts at …, which is where … takes it, so the view comes in without moving; start '…' where the view comes from (the value it has while it is away)",
-    "at": "check.ts:2229"
+    "at": "check.ts:2292"
    },
    "EE44519": {
     "message": "defaultPlacement names one of the class's children, written bare: 'defaultPlacement = body'",
-    "at": "check.ts:2251"
+    "at": "check.ts:2314"
    },
    "EE157AC": {
     "message": "defaultPlacement = … — '…' declares no child named '…'; name the child its subclasses' and use sites' children should go into",
-    "at": "check.ts:2252"
+    "at": "check.ts:2315"
    },
    "EB27292": {
     "message": "defaultPlacement belongs on a class — it says where the children of its subclasses and use sites go; write it in the class body",
-    "at": "check.ts:2257"
+    "at": "check.ts:2320"
    },
    "E15578E": {
     "message": "tagStyles.… names '…', which no textStyles entry or Style instance defines…'?` : \"\"}; name one of the program's styles",
-    "at": "check.ts:2298"
+    "at": "check.ts:2361"
    },
    "EBE412F": {
     "message": "/ — the schema declares the document is an ARRAY of records, got …",
@@ -8964,57 +8978,57 @@
     "message": "a … — declared without '?', so never empty; write '…?' to let it be null",
     "at": "literal-parse.ts:398"
    },
-   "E60A1F6": {
-    "message": "a … (a member like 'layout: SimpleLayout [ … ]'), or null for none",
-    "at": "literal-parse.ts:400"
+   "ED9CE26": {
+    "message": "a … (a member written '…: … [ … ]'), or null for none",
+    "at": "literal-parse.ts:403"
    },
    "EB360FB": {
     "message": "a datapath (':field.path', a { } expression yielding a place in a dataset, or null)",
-    "at": "literal-parse.ts:405"
+    "at": "literal-parse.ts:408"
    },
    "EC2C5F1": {
     "message": "a list of … — …",
-    "at": "literal-parse.ts:419"
+    "at": "literal-parse.ts:422"
    },
    "EC411EA": {
     "message": "an array — a { } constraint (plain TS: items = { [ … ] }), or null",
-    "at": "literal-parse.ts:423"
+    "at": "literal-parse.ts:426"
    },
    "EC9B39C": {
     "message": "an object — a { } constraint (plain TS), or null",
-    "at": "literal-parse.ts:432"
+    "at": "literal-parse.ts:435"
    },
    "E21D4FF": {
     "message": "a View — declared without '?', so never empty; write 'View?' to let it be null",
-    "at": "literal-parse.ts:435"
+    "at": "literal-parse.ts:438"
    },
    "EA1DB30": {
     "message": "a View reference — assigned at runtime (an opener, a target), or null",
-    "at": "literal-parse.ts:437"
+    "at": "literal-parse.ts:440"
    },
    "EC0CC75": {
     "message": "the name of one of this view's own animations, written bare (exitAnimation = presence), or a list of them ([fade, drop])",
-    "at": "literal-parse.ts:442"
+    "at": "literal-parse.ts:445"
    },
    "E58B568": {
     "message": "a scroll behavior: follows, ignores, or one built in braces — { Scroll.stays(\"top\") }, { Scroll.changes([ … ]) }",
-    "at": "literal-parse.ts:446"
+    "at": "literal-parse.ts:449"
    },
    "E990907": {
     "message": "an attribute name written as a bare token (like height or x)",
-    "at": "literal-parse.ts:453"
+    "at": "literal-parse.ts:456"
    },
    "EDD44A9": {
     "message": "a … record (provide one with a { } constraint), or null for none",
-    "at": "literal-parse.ts:464"
+    "at": "literal-parse.ts:467"
    },
    "EA161CA": {
     "message": "a … (an instance, from a { } constraint, or one written in place)",
-    "at": "literal-parse.ts:466"
+    "at": "literal-parse.ts:469"
    },
    "E013C57": {
     "message": "a family string like \"Helvetica, sans-serif\" — or a Font, written in a { } (fontFamily = { app.brand })",
-    "at": "literal-parse.ts:486"
+    "at": "literal-parse.ts:489"
    },
    "E147980": {
     "message": "… expects …, got …",
@@ -9052,197 +9066,197 @@
     "message": "unterminated string",
     "at": "parser.ts:721"
    },
-   "E749792": {
-    "message": "unexpected character '…'",
-    "at": "parser.ts:800"
-   },
    "E849987": {
     "message": "expected …, got '…'",
-    "at": "parser.ts:830"
+    "at": "parser.ts:835"
    },
    "ECC0B32": {
     "message": "a class takes no embedded data — a { } after a class's [ ] is a data body, and data belongs to an instance: …: … { { … } }",
-    "at": "parser.ts:1014"
+    "at": "parser.ts:1019"
    },
    "EBE7C70": {
     "message": "'… <-> { … }' takes only a field chosen by name, { :@[(name)] } — anything else in braces is a value, not a place; write '… = { … }' with a commit(v)",
-    "at": "parser.ts:1091"
+    "at": "parser.ts:1096"
    },
    "E039976": {
     "message": "'… <-> …' binds a PLACE — a datapath (… <-> :field, or { :@[(name)] } for a field chosen by name) or a writable attribute (… <-> app.…)",
-    "at": "parser.ts:1101"
+    "at": "parser.ts:1106"
    },
    "EE9BF55": {
     "message": "readonly marks an attribute declaration — a child instance cannot carry it",
-    "at": "parser.ts:1141"
+    "at": "parser.ts:1146"
    },
    "E5F333C": {
     "message": "'readonly' marks an attribute declaration — a child instance cannot carry it",
-    "at": "parser.ts:1163"
+    "at": "parser.ts:1168"
    },
    "E2B1859": {
     "message": "'…: …' declares … TYPE with no value — to set '…' to a value, write '… = … }\" : \"[ … ]\"}'; to declare it with a type, give it one: '…: …\" : \"[number, number]\"} = …'",
-    "at": "parser.ts:1179"
+    "at": "parser.ts:1184"
    },
    "EA4D13F": {
     "message": "'…:' needs a type name — write '…: number' (a primitive or a class), or drop the ':' for an untyped parameter",
-    "at": "parser.ts:1219"
+    "at": "parser.ts:1224"
    },
    "E42786F": {
     "message": "'…' needs a return type name — write '…(…) -> number { … }', or drop the '…' for a method that returns nothing",
-    "at": "parser.ts:1241"
+    "at": "parser.ts:1246"
    },
    "E6533D8": {
     "message": "expected the method body '{ … }', got '…'",
-    "at": "parser.ts:1247"
+    "at": "parser.ts:1252"
    },
    "E6EFDBF": {
     "message": "… (line …) is missing its closing ']' — a … is declared at the top level, so close … before it",
-    "at": "parser.ts:1276"
-   },
-   "EDC2060": {
-    "message": "members are separated by commas — add ',' before '…'",
-    "at": "parser.ts:1282"
+    "at": "parser.ts:1281"
    },
    "E565747": {
     "message": "a list written bare holds literals only, and '…).name}……' reads a value — write the whole list in braces: { [ … ] }",
-    "at": "parser.ts:1358"
+    "at": "parser.ts:1383"
    },
    "E04A326": {
     "message": "'…(' — a schema declares shape, not behavior: no methods, no handlers. Methods live on classes; a record's derived values live in { } constraints that read its fields",
-    "at": "parser.ts:1379"
+    "at": "parser.ts:1404"
    },
    "E281B65": {
     "message": "'…!' — identity is never declared: a record's 'id' field IS its identity by convention (identityKey = :field overrides an unconventional name); drop the '!'",
-    "at": "parser.ts:1387"
+    "at": "parser.ts:1412"
    },
    "ED28610": {
     "message": "a literal union is all strings or all numbers — '…' mixes them",
-    "at": "parser.ts:1407"
+    "at": "parser.ts:1432"
    },
    "E18CCFD": {
     "message": "a shape field's type is string | number | boolean | any, a schema name (capitalized), a literal union of strings, or a nested [ … ] — not '…'",
-    "at": "parser.ts:1424"
+    "at": "parser.ts:1449"
    },
    "E53F3DD": {
     "message": "'…' is marked an array twice — write '…: …[]' or '…[]: …', not both (a field is one array deep)",
-    "at": "parser.ts:1434"
+    "at": "parser.ts:1459"
    },
    "EA1DC53": {
     "message": "'…: …[][]' — a schema field is one array deep: a list of lists is a list of records ('…[]: Row', with 'schema Row [ items[]: … ]'), or 'any' when the program only passes it along",
-    "at": "parser.ts:1443"
+    "at": "parser.ts:1468"
    },
    "E9B7802": {
     "message": "'…: … | …' — a schema field has one type; a union is a literal union of strings or of numbers ('status: \"open\" | \"closed\"'), or a type with null ('…: … | null')",
-    "at": "parser.ts:1454"
+    "at": "parser.ts:1479"
    },
    "E8E345D": {
     "message": "'… = …' — a schema field takes no default: a schema declares shape, never values. Defaults belong to attribute declarations ('name: Type = value' on a class), or to the code that builds the record",
-    "at": "parser.ts:1459"
+    "at": "parser.ts:1484"
+   },
+   "ED4F043": {
+    "message": "a list that is itself the record in force is ':@[]' — ':name[]' is a list the record holds",
+    "at": "parser.ts:1507"
    },
    "EA1FFF4": {
     "message": "a computed key [( … )] is TypeScript, so its path is written in braces — { :@[(key)] }",
-    "at": "parser.ts:1514"
+    "at": "parser.ts:1542"
    },
    "E5C74C8": {
     "message": "filter selectors ([?…]) are not in the path subset yet — derive the subset in a Dataset [ contents = { … } ] and bind to that",
-    "at": "parser.ts:1517"
+    "at": "parser.ts:1545"
    },
    "E3129C4": {
     "message": "a path index is a plain integer",
-    "at": "parser.ts:1531"
+    "at": "parser.ts:1559"
    },
    "E07DE5F": {
     "message": "a path selector is [index], [start:end:step], [*], or ['name']",
-    "at": "parser.ts:1550"
+    "at": "parser.ts:1578"
    },
    "E213323": {
     "message": "union selectors ([a, b]) are not in the path subset — write separate reads, or derive the set in a Dataset [ contents = { … } ]",
-    "at": "parser.ts:1553"
+    "at": "parser.ts:1581"
    },
    "EB65D4E": {
     "message": "a schema's name is capitalized ('schema …… [ … ]') — it is a type name, like a class's",
-    "at": "parser.ts:1598"
+    "at": "parser.ts:1626"
    },
    "E41A54B": {
     "message": "schemas do not extend — a schema is composed by NESTING (a field typed by another schema: 'owner: Person') or by repeating the fields it shares",
-    "at": "parser.ts:1602"
+    "at": "parser.ts:1630"
    },
    "E088E2A": {
     "message": "'…' is not a host — a script runs on …",
-    "at": "parser.ts:1640"
+    "at": "parser.ts:1668"
    },
    "E538C16": {
     "message": "host = [ ] names no host — list the hosts this script runs on, or drop host to run on every host",
-    "at": "parser.ts:1661"
+    "at": "parser.ts:1689"
    },
    "EB5B2DE": {
     "message": "a script takes file paths and host — script [ \\\"helpers.ts\\\" ], script [ host = browser ] { … }; for inline code on every host, braces alone: script { … }",
-    "at": "parser.ts:1667"
+    "at": "parser.ts:1695"
    },
    "E83D16A": {
     "message": "a script is from files or written here, not both — script [ \\\"a.ts\\\", host = browser ] or script [ host = browser ] { … }",
-    "at": "parser.ts:1675"
+    "at": "parser.ts:1703"
    },
    "EF1BEAC": {
     "message": "script [ ] names no file — script [ \\\"helpers.ts\\\" ], or follow it with the code: script [ host = browser ] { … }",
-    "at": "parser.ts:1685"
+    "at": "parser.ts:1713"
    },
    "EDBDD5F": {
     "message": "a use entry is a class name",
-    "at": "parser.ts:1732"
+    "at": "parser.ts:1760"
    },
    "E324F94": {
     "message": "declareVersion names a release in quotes — declareVersion [ \"0.6\" ]",
-    "at": "parser.ts:1757"
+    "at": "parser.ts:1785"
    },
    "E783F90": {
     "message": "ship has no member '…' — islands, files, compiler, or inspector",
-    "at": "parser.ts:1783"
+    "at": "parser.ts:1811"
    },
    "E3DAC32": {
     "message": "ship names '…' twice — one entry per member",
-    "at": "parser.ts:1787"
+    "at": "parser.ts:1815"
    },
    "E1EC0FD": {
     "message": "ship's … is a list of quoted paths — … = [ \"…\" ]",
-    "at": "parser.ts:1792"
+    "at": "parser.ts:1820"
    },
    "E3AE548": {
     "message": "ship's … is true or false",
-    "at": "parser.ts:1803"
+    "at": "parser.ts:1831"
    },
    "E4AC7CC": {
     "message": "defaultFlags has no member '…' — …",
-    "at": "parser.ts:1832"
+    "at": "parser.ts:1860"
    },
    "E868ACE": {
     "message": "defaultFlags names '…' twice — one entry per member",
-    "at": "parser.ts:1836"
+    "at": "parser.ts:1864"
    },
    "EEEB8C3": {
     "message": "defaultFlags' … is …",
-    "at": "parser.ts:1841"
+    "at": "parser.ts:1869"
    },
    "EDD3394": {
     "message": "an include path is a quoted string",
-    "at": "parser.ts:1864"
+    "at": "parser.ts:1892"
    },
    "EC67863": {
     "message": "expected end of input, got '…' — the …'s body ended at the ']' of \\`…\\`… line… up)` : \"\"}; if the body goes on past it, a ']' at or before it closes one bracket too many",
-    "at": "parser.ts:2027"
+    "at": "parser.ts:2055"
+   },
+   "E9D56AA": {
+    "message": "…'s body goes in square brackets: '… [ … ]'",
+    "at": "parser.ts:2059"
    },
    "E54E981": {
     "message": "one control binds one value both ways — '… <-> …' is a second",
-    "at": "parser.ts:2047"
+    "at": "parser.ts:2078"
    },
    "EB9F72B": {
     "message": "'… <-> …' already says where the person's change goes, and this element also declares commit(…) — keep one: the shorthand, or '… = { … }' with your own commit",
-    "at": "parser.ts:2050"
+    "at": "parser.ts:2081"
    },
    "E2766C4": {
     "message": "'… <-> :…[]' — a control binds one place, not a many-path",
-    "at": "parser.ts:2053"
+    "at": "parser.ts:2084"
    },
    "E20143A": {
     "message": "'…' is a built-in class — a class of the program can't take its name; rename yours",
@@ -9304,9 +9318,13 @@
     "message": "— a default that reads a value is a { } constraint: …: … = { …(…) }",
     "at": "program-schema.ts:490"
    },
+   "E7B875F": {
+    "message": "— a list of records is worked out in braces: …: … = { [ … ] }",
+    "at": "program-schema.ts:492"
+   },
    "E9A507E": {
     "message": "….…'s default expects …, got ……",
-    "at": "program-schema.ts:493"
+    "at": "program-schema.ts:495"
    },
    "EAB267A": {
     "message": "kernel: out of rules — the program exceeds the runtime's rule capacity",
@@ -19328,7 +19346,7 @@
    "id": "DataSource.failed",
    "name": "failed",
    "kind": "attribute",
-   "doc": "The last request, or its schema check, refused. Read `error` for the one-line reason,\n`statusCode` and `errorBody` for what the server actually said. `value` is untouched, so\na failed refresh leaves the source `loaded && failed` — the last good data still\nshowing, with a reason beside it. The next `fetch()` clears it.\n\n`onLoad` answers success, and `failed` answers the rest. Show a failure with a constraint\non it (`visible = { app.save.failed }`, `text = { app.save.error }`); to act once when a\nrequest is refused — move focus to the field the server named, put back what it turned\ndown — declare `trackChanges = [\"failed\"]` and an `onChange` on the source, and act when\n`failed` is true. Each refusal is a change, a second one included, since every `fetch()`\nclears it first.",
+   "doc": "The last request, or its schema check, refused. Read `error` for the one-line reason,\n`statusCode` and `errorBody` for what the server actually said. `value` is untouched, so\na failed refresh leaves the source `loaded && failed` — the last good data still\nshowing, with a reason beside it. The next `fetch()` clears it.\n\n`onLoad` answers success, and `failed` answers the rest. Show a failure with a constraint\non it (`visible = { app.save.failed }`, `text = { app.save.error }`); to act once when a\nrequest is refused — move focus to the field the server named, put back what it turned\ndown — declare `onError` on the source. It runs for each refusal, a second one included.",
    "api": true,
    "internal": false,
    "source": {
@@ -23957,7 +23975,7 @@
    "id": "Control.iconLeft",
    "name": "iconLeft",
    "kind": "attribute",
-   "doc": "A decorative icon for the leading slot, **named by class** (`iconLeft = \"TrashIcon\"`),\nnot nested as a child — a control is a leaf, and a name is the one form where authored\nand data-bound are the same mechanism (`iconLeft = { \"\" + :icon }` in a replicated\ntoolbar). Control only declares the attribute; the concrete control lays it out. A\n**computed** name needs `use [ Name ]` to survive the build, since no static reference\nreaches it. The name is read once, when the control is built: a name read from data gives\neach row its own icon, but changing the name later does not swap the icon (see `IconHost`).\nAny icon class may be named, your own included — a library icon set another way is a\nsubclass: `class BackChevron extends ChevronIcon [ dir = \"left\" ]`, then\n`iconLeft = \"BackChevron\"`.",
+   "doc": "A decorative icon for the leading slot, **named by class** (`iconLeft = \"DeleteIcon\"`),\nnot nested as a child — a control is a leaf, and a name is the one form where authored\nand data-bound are the same mechanism (`iconLeft = { \"\" + :icon }` in a replicated\ntoolbar). Control only declares the attribute; the concrete control lays it out. A\n**computed** name needs `use [ Name ]` to survive the build, since no static reference\nreaches it. The name is read once, when the control is built: a name read from data gives\neach row its own icon, but changing the name later does not swap the icon (see `IconHost`).\nAny icon class may be named, your own included — a library icon set another way is a\nsubclass: `class BackChevron extends ChevronIcon [ dir = \"left\" ]`, then\n`iconLeft = \"BackChevron\"`.",
    "api": true,
    "internal": false,
    "source": {
@@ -39093,7 +39111,7 @@
    "id": "IconHost.kind",
    "name": "kind",
    "kind": "attribute",
-   "doc": "The icon **class name** to build (`\"TrashIcon\"`). `\"\"` builds nothing and the host\ncollapses to zero width, so an icon-less control needs no special case. A new name builds\nthe new icon (its child `_icon`, rebuilt as the new class). A name that is only ever computed\nneeds `use [ Name ]` to survive the build.",
+   "doc": "The icon **class name** to build (`\"DeleteIcon\"`). `\"\"` builds nothing and the host\ncollapses to zero width, so an icon-less control needs no special case. A new name builds\nthe new icon (its child `_icon`, rebuilt as the new class). A name that is only ever computed\nneeds `use [ Name ]` to survive the build.",
    "api": true,
    "internal": false,
    "source": {
@@ -39147,7 +39165,7 @@
    "id": "IconHost",
    "name": "IconHost",
    "kind": "class",
-   "doc": "Turns an icon's class name into a live view. A control names its icon\n(`iconLeft = \"TrashIcon\"`) rather than nesting one: a control is a leaf, and a name is\nthe one form that is the same whether it is written or read from data. `IconHost`\nbuilds the named icon as a child of that class (`classFor`).\n\nIt reserves no space when empty, so a control's `contentWidth` measures only the slots\nthat are filled and an icon-less button needs no special case.\n\n**The icon follows the name.** A name read from data gives each row of a toolbar its own\nicon, and when the name changes the icon is built again as the new one: a play/pause toggle\nis one host whose `kind` changes.",
+   "doc": "Turns an icon's class name into a live view. A control names its icon\n(`iconLeft = \"DeleteIcon\"`) rather than nesting one: a control is a leaf, and a name is\nthe one form that is the same whether it is written or read from data. `IconHost`\nbuilds the named icon as a child of that class (`classFor`).\n\nIt reserves no space when empty, so a control's `contentWidth` measures only the slots\nthat are filled and an icon-less button needs no special case.\n\n**The icon follows the name.** A name read from data gives each row of a toolbar its own\nicon, and when the name changes the icon is built again as the new one: a play/pause toggle\nis one host whose `kind` changes.",
    "api": true,
    "internal": false,
    "source": {
@@ -70036,7 +70054,7 @@
    "parent": "Gauge",
    "seeAlso": [],
    "type": "Length",
-   "default": "{ Math.max($theme.gaugeHeight, label == \"\" ? 0 : Math.ceil($theme.typeBodySize * $theme.typeLineHeight)) }",
+   "default": "{ Math.max(@theme.gaugeHeight, label == \"\" ? 0 : Math.ceil(@theme.typeBodySize * @theme.typeLineHeight)) }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -70080,7 +70098,7 @@
    "parent": "Card",
    "seeAlso": [],
    "type": "Fill",
-   "default": "{ $theme.colorSurface }",
+   "default": "{ @theme.colorSurface }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -70102,7 +70120,7 @@
    "parent": "Card",
    "seeAlso": [],
    "type": "Radius",
-   "default": "{ $theme.radiusM }",
+   "default": "{ @theme.radiusM }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -70124,7 +70142,7 @@
    "parent": "Card",
    "seeAlso": [],
    "type": "Stroke",
-   "default": "{ $theme.cardStrokeColor == null ? null : Stroke(1, $theme.cardStrokeColor) }",
+   "default": "{ @theme.cardStrokeColor == null ? null : Stroke(1, @theme.cardStrokeColor) }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -70322,7 +70340,7 @@
    "parent": "Checkbox",
    "seeAlso": [],
    "type": "Length",
-   "default": "{ $theme.sizeControlHeight }",
+   "default": "{ @theme.sizeControlHeight }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -70410,7 +70428,7 @@
    "parent": "Checkbox",
    "seeAlso": [],
    "type": "string",
-   "default": "{ $fieldLabel ?? \"\" }",
+   "default": "{ @fieldLabel ?? \"\" }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -70432,7 +70450,7 @@
    "parent": "Checkbox",
    "seeAlso": [],
    "type": "Length",
-   "default": "{ this._box.width + (label == \"\" ? 0 : $theme.checkboxLabelGap + this._cap.width) }",
+   "default": "{ this._box.width + (label == \"\" ? 0 : @theme.checkboxLabelGap + this._cap.width) }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -70454,7 +70472,7 @@
    "parent": "Checkbox",
    "seeAlso": [],
    "type": "number",
-   "default": "{ disabled ? ($theme.opacityDisabled) : 1 }",
+   "default": "{ disabled ? (@theme.opacityDisabled) : 1 }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -70498,7 +70516,7 @@
    "parent": "Button",
    "seeAlso": [],
    "type": "Length",
-   "default": "{ $theme.buttonHeight }",
+   "default": "{ @theme.buttonHeight }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -70520,7 +70538,7 @@
    "parent": "Button",
    "seeAlso": [],
    "type": "Radius",
-   "default": "{ Math.min($theme.buttonCornerRadius, height / 2) }",
+   "default": "{ Math.min(@theme.buttonCornerRadius, height / 2) }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -70564,7 +70582,7 @@
    "parent": "Button",
    "seeAlso": [],
    "type": "number",
-   "default": "{ disabled ? ($theme.opacityDisabled) : 1 }",
+   "default": "{ disabled ? (@theme.opacityDisabled) : 1 }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -70608,7 +70626,7 @@
    "parent": "Button",
    "seeAlso": [],
    "type": "Stroke",
-   "default": "{ !primary && !plain && $theme.buttonFacePiece == null && $theme.buttonStrokeColor != null ? Stroke(1, $theme.buttonStrokeColor) : null }",
+   "default": "{ !primary && !plain && @theme.buttonFacePiece == null && @theme.buttonStrokeColor != null ? Stroke(1, @theme.buttonStrokeColor) : null }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -70652,7 +70670,7 @@
    "parent": "TextLabel",
    "seeAlso": [],
    "type": "number",
-   "default": "{ baseline - capHeight / 2 + $theme.typeLabelRise }",
+   "default": "{ baseline - capHeight / 2 + @theme.typeLabelRise }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -70718,7 +70736,7 @@
    "parent": "Switch",
    "seeAlso": [],
    "type": "string",
-   "default": "{ $fieldLabel ?? \"\" }",
+   "default": "{ @fieldLabel ?? \"\" }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -70762,7 +70780,7 @@
    "parent": "Switch",
    "seeAlso": [],
    "type": "Length",
-   "default": "{ $theme.switchHeight }",
+   "default": "{ @theme.switchHeight }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -70828,7 +70846,7 @@
    "parent": "Switch",
    "seeAlso": [],
    "type": "number",
-   "default": "{ disabled ? ($theme.opacityDisabled) : 1 }",
+   "default": "{ disabled ? (@theme.opacityDisabled) : 1 }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -70894,7 +70912,7 @@
    "parent": "Slider",
    "seeAlso": [],
    "type": "string",
-   "default": "{ $fieldLabel ?? \"\" }",
+   "default": "{ @fieldLabel ?? \"\" }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -71026,7 +71044,7 @@
    "parent": "Slider",
    "seeAlso": [],
    "type": "Length",
-   "default": "{ $theme.sizeControlHeight }",
+   "default": "{ @theme.sizeControlHeight }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -71070,7 +71088,7 @@
    "parent": "Slider",
    "seeAlso": [],
    "type": "number",
-   "default": "{ disabled ? ($theme.opacityDisabled) : 1 }",
+   "default": "{ disabled ? (@theme.opacityDisabled) : 1 }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -71136,7 +71154,7 @@
    "parent": "Radio",
    "seeAlso": [],
    "type": "Length",
-   "default": "{ Math.max(this._dot.width + 4, $theme.sizeControlHeight) }",
+   "default": "{ Math.max(this._dot.width + 4, @theme.sizeControlHeight) }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -71202,7 +71220,7 @@
    "parent": "Radio",
    "seeAlso": [],
    "type": "Length",
-   "default": "{ this._dot.width + (label == \"\" ? 0 : $theme.checkboxLabelGap + this._cap.width) }",
+   "default": "{ this._dot.width + (label == \"\" ? 0 : @theme.checkboxLabelGap + this._cap.width) }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -71224,7 +71242,7 @@
    "parent": "Radio",
    "seeAlso": [],
    "type": "number",
-   "default": "{ disabled ? ($theme.opacityDisabled) : 1 }",
+   "default": "{ disabled ? (@theme.opacityDisabled) : 1 }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -71444,7 +71462,7 @@
    "parent": "ProgressBar",
    "seeAlso": [],
    "type": "Length",
-   "default": "{ $theme.progressBarHeight }",
+   "default": "{ @theme.progressBarHeight }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -71466,7 +71484,7 @@
    "parent": "ProgressBar",
    "seeAlso": [],
    "type": "Radius",
-   "default": "{ $theme.progressBarPiece != null ? 0 : $theme.radiusPill ?? height / 2 }",
+   "default": "{ @theme.progressBarPiece != null ? 0 : @theme.radiusPill ?? height / 2 }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -71488,7 +71506,7 @@
    "parent": "ProgressBar",
    "seeAlso": [],
    "type": "Stroke",
-   "default": "{ $theme.sliderTrackStrokeColor == null || $theme.progressBarPiece != null ? null : Stroke(1, $theme.sliderTrackStrokeColor) }",
+   "default": "{ @theme.sliderTrackStrokeColor == null || @theme.progressBarPiece != null ? null : Stroke(1, @theme.sliderTrackStrokeColor) }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -71598,7 +71616,7 @@
    "parent": "ProgressBar",
    "seeAlso": [],
    "type": "Fill",
-   "default": "{ $theme.progressBarPiece != null ? null : $theme.sliderTrackFill ?? $theme.colorTrack }",
+   "default": "{ @theme.progressBarPiece != null ? null : @theme.sliderTrackFill ?? @theme.colorTrack }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -71928,7 +71946,7 @@
    "parent": "AccordionPane",
    "seeAlso": [],
    "type": "number",
-   "default": "{ disabled ? ($theme.opacityDisabled) : 1 }",
+   "default": "{ disabled ? (@theme.opacityDisabled) : 1 }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -72324,7 +72342,7 @@
    "parent": "Tooltip",
    "seeAlso": [],
    "type": "Radius",
-   "default": "{ $theme.tooltipCornerRadius }",
+   "default": "{ @theme.tooltipCornerRadius }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -72346,7 +72364,7 @@
    "parent": "Tooltip",
    "seeAlso": [],
    "type": "Fill",
-   "default": "{ $theme.tooltipFill }",
+   "default": "{ @theme.tooltipFill }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -72368,7 +72386,7 @@
    "parent": "Tooltip",
    "seeAlso": [],
    "type": "Stroke",
-   "default": "{ $theme.tooltipStrokeColor != null ? Stroke(1, $theme.tooltipStrokeColor) : null }",
+   "default": "{ @theme.tooltipStrokeColor != null ? Stroke(1, @theme.tooltipStrokeColor) : null }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -72522,7 +72540,7 @@
    "parent": "Menu",
    "seeAlso": [],
    "type": "\"dismiss\" | \"dismissAndDeliver\" | \"block\" | \"ignore\"",
-   "default": "{ this.isRoot && accessibilityRole != \"listbox\" ? $theme.menuPressStyle : \"dismissAndDeliver\" }",
+   "default": "{ this.isRoot && accessibilityRole != \"listbox\" ? @theme.menuPressStyle : \"dismissAndDeliver\" }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -72676,7 +72694,7 @@
    "parent": "Menu",
    "seeAlso": [],
    "type": "Length",
-   "default": "{ Math.max(minWidth, _as, _as > 0 ? 0 : _floor, widestCustom, ($theme.menuWidthStyle == \"item\") ? _textEdge + _widestItem : _columnsWidth) }",
+   "default": "{ Math.max(minWidth, _as, _as > 0 ? 0 : _floor, widestCustom, (@theme.menuWidthStyle == \"item\") ? _textEdge + _widestItem : _columnsWidth) }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -72764,7 +72782,7 @@
    "parent": "MenuBar",
    "seeAlso": [],
    "type": "Length",
-   "default": "{ compact ? 0 : $theme.menuBarHeight }",
+   "default": "{ compact ? 0 : @theme.menuBarHeight }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -72786,7 +72804,7 @@
    "parent": "MenuBar",
    "seeAlso": [],
    "type": "Fill",
-   "default": "{ $theme.menuBarFramePiece == null ? $theme.menuBarFill : null }",
+   "default": "{ @theme.menuBarFramePiece == null ? @theme.menuBarFill : null }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -72808,7 +72826,7 @@
    "parent": "MenuBar",
    "seeAlso": [],
    "type": "Stroke",
-   "default": "{ $theme.menuBarStrokeColor != null ? [null, null, Stroke(1, $theme.menuBarStrokeColor), null] : null }",
+   "default": "{ @theme.menuBarStrokeColor != null ? [null, null, Stroke(1, @theme.menuBarStrokeColor), null] : null }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -73050,7 +73068,7 @@
    "parent": "Dialog",
    "seeAlso": [],
    "type": "Length",
-   "default": "{ this._full ? this._hostW : Math.min(this._hostW - 32, $theme.dialogWidth) }",
+   "default": "{ this._full ? this._hostW : Math.min(this._hostW - 32, @theme.dialogWidth) }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -73116,7 +73134,7 @@
    "parent": "Dialog",
    "seeAlso": [],
    "type": "Length",
-   "default": "{ this._full ? 0 : Math.round(Math.max(this._keyboardH > 0 ? 8 : 40, (this._hostH - this._keyboardH - this.height) / ($theme.dialogPlacement == \"center\" ? 2 : 3))) }",
+   "default": "{ this._full ? 0 : Math.round(Math.max(this._keyboardH > 0 ? 8 : 40, (this._hostH - this._keyboardH - this.height) / (@theme.dialogPlacement == \"center\" ? 2 : 3))) }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -73314,7 +73332,7 @@
    "parent": "Dialog",
    "seeAlso": [],
    "type": "Radius",
-   "default": "{ this._full ? 0 : $theme.step($theme.dialogCornerRadius, 2) }",
+   "default": "{ this._full ? 0 : @theme.step(@theme.dialogCornerRadius, 2) }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -73358,12 +73376,12 @@
    "parent": "DialogButton",
    "seeAlso": [],
    "type": "Radius",
-   "default": "{ $theme.dialogButtonCornerRadius }",
+   "default": "{ @theme.dialogButtonCornerRadius }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
     "from": "Button",
-    "was": "{ Math.min($theme.buttonCornerRadius, height / 2) }"
+    "was": "{ Math.min(@theme.buttonCornerRadius, height / 2) }"
    }
   },
   "DialogButton.plain": {
@@ -73380,7 +73398,7 @@
    "parent": "DialogButton",
    "seeAlso": [],
    "type": "boolean",
-   "default": "{ $theme.dialogActionStyle == \"text\" }",
+   "default": "{ @theme.dialogActionStyle == \"text\" }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -73732,7 +73750,7 @@
    "parent": "TableRow",
    "seeAlso": [],
    "type": "Fill",
-   "default": "{ selected ? $theme.colorControlSelected : hovered ? $theme.colorControlHovered : null }",
+   "default": "{ selected ? @theme.colorControlSelected : hovered ? @theme.colorControlHovered : null }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -73754,7 +73772,7 @@
    "parent": "TableRow",
    "seeAlso": [],
    "type": "Stroke",
-   "default": "{ active && this._table?.focusVisible == true ? Stroke(1, $theme.colorAccent) : null }",
+   "default": "{ active && this._table?.focusVisible == true ? Stroke(1, @theme.colorAccent) : null }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -73820,7 +73838,7 @@
    "parent": "Combobox",
    "seeAlso": [],
    "type": "string",
-   "default": "{ ($fieldLabel ?? \"\") || placeholder }",
+   "default": "{ (@fieldLabel ?? \"\") || placeholder }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -73908,7 +73926,7 @@
    "parent": "Combobox",
    "seeAlso": [],
    "type": "Length",
-   "default": "{ $theme.comboboxHeight }",
+   "default": "{ @theme.comboboxHeight }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -74106,7 +74124,7 @@
    "parent": "DataGridRow",
    "seeAlso": [],
    "type": "Length",
-   "default": "{ $theme.tableRowHeight }",
+   "default": "{ @theme.tableRowHeight }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -74194,7 +74212,7 @@
    "parent": "DataGridHeadingRow",
    "seeAlso": [],
    "type": "Length",
-   "default": "{ $theme.tableRowHeight }",
+   "default": "{ @theme.tableRowHeight }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -74370,7 +74388,7 @@
    "parent": "DataGridCell",
    "seeAlso": [],
    "type": "Stroke",
-   "default": "{ this._outlined() ? Stroke(2, $theme.colorAccent) : null }",
+   "default": "{ this._outlined() ? Stroke(2, @theme.colorAccent) : null }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -74392,7 +74410,7 @@
    "parent": "DataGridCell",
    "seeAlso": [],
    "type": "Radius",
-   "default": "{ $theme.tableCellCornerRadius }",
+   "default": "{ @theme.tableCellCornerRadius }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -74502,7 +74520,7 @@
    "parent": "SearchField",
    "seeAlso": [],
    "type": "Length",
-   "default": "{ $theme.searchFieldHeight }",
+   "default": "{ @theme.searchFieldHeight }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -74524,7 +74542,7 @@
    "parent": "SearchField",
    "seeAlso": [],
    "type": "Radius",
-   "default": "{ Math.min($theme.radiusPill ?? height / 2, height / 2) }",
+   "default": "{ Math.min(@theme.radiusPill ?? height / 2, height / 2) }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -74590,7 +74608,7 @@
    "parent": "SearchField",
    "seeAlso": [],
    "type": "Inset",
-   "default": "{ [0, $theme.searchFieldPadding + ($theme.searchFieldIconPlacement == \"end\" ? _glassRoom() : 0), 0, $theme.searchFieldPadding + ($theme.searchFieldIconPlacement == \"start\" ? _glassRoom() : 0)] }",
+   "default": "{ [0, @theme.searchFieldPadding + (@theme.searchFieldIconPlacement == \"end\" ? _glassRoom() : 0), 0, @theme.searchFieldPadding + (@theme.searchFieldIconPlacement == \"start\" ? _glassRoom() : 0)] }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -74612,7 +74630,7 @@
    "parent": "SearchField",
    "seeAlso": [],
    "type": "Fill",
-   "default": "{ $theme.searchFieldFill }",
+   "default": "{ @theme.searchFieldFill }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -74634,7 +74652,7 @@
    "parent": "SearchField",
    "seeAlso": [],
    "type": "Stroke",
-   "default": "{ this.focused ? $theme.searchFieldFocusedStroke : $theme.searchFieldStroke }",
+   "default": "{ this.focused ? @theme.searchFieldFocusedStroke : @theme.searchFieldStroke }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -74744,7 +74762,7 @@
    "parent": "Segmented",
    "seeAlso": [],
    "type": "Length",
-   "default": "{ $theme.segmentedHeight }",
+   "default": "{ @theme.segmentedHeight }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -74788,7 +74806,7 @@
    "parent": "Segmented",
    "seeAlso": [],
    "type": "Fill",
-   "default": "{ _underline || _outlined || _connected || !_plain ? null : $theme.segmentedTrackFill }",
+   "default": "{ _underline || _outlined || _connected || !_plain ? null : @theme.segmentedTrackFill }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -74810,7 +74828,7 @@
    "parent": "Segmented",
    "seeAlso": [],
    "type": "Stroke",
-   "default": "{ _outlined && _plain ? Stroke(1, $theme.colorControlStroke) : null }",
+   "default": "{ _outlined && _plain ? Stroke(1, @theme.colorControlStroke) : null }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -74832,7 +74850,7 @@
    "parent": "Segmented",
    "seeAlso": [],
    "type": "number",
-   "default": "{ disabled ? ($theme.opacityDisabled) : 1 }",
+   "default": "{ disabled ? (@theme.opacityDisabled) : 1 }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -77406,7 +77424,7 @@
    "parent": "AppearanceSwitch",
    "seeAlso": [],
    "type": "Length",
-   "default": "{ $theme.appearanceSwitchSize }",
+   "default": "{ @theme.appearanceSwitchSize }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -77450,7 +77468,7 @@
    "parent": "AppearanceSwitch",
    "seeAlso": [],
    "type": "Radius",
-   "default": "{ Math.min($theme.radiusM, height / 2) }",
+   "default": "{ Math.min(@theme.radiusM, height / 2) }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -77560,7 +77578,7 @@
    "parent": "AppearanceSwitch",
    "seeAlso": [],
    "type": "Fill",
-   "default": "{ pressed ? $theme.colorControlPressed : hovered ? $theme.colorControlHovered : null }",
+   "default": "{ pressed ? @theme.colorControlPressed : hovered ? @theme.colorControlHovered : null }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -78374,7 +78392,7 @@
    "parent": "Popover",
    "seeAlso": [],
    "type": "Radius",
-   "default": "{ this._asSheet ? [($theme.sheetCornerRadius) - 2, ($theme.sheetCornerRadius) - 2, 0, 0] : ($theme.popoverCornerRadius) }",
+   "default": "{ this._asSheet ? [(@theme.sheetCornerRadius) - 2, (@theme.sheetCornerRadius) - 2, 0, 0] : (@theme.popoverCornerRadius) }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -78704,7 +78722,7 @@
    "parent": "Sheet",
    "seeAlso": [],
    "type": "Radius",
-   "default": "{ this.presentation == \"bottom\" ? [($theme.sheetCornerRadius), ($theme.sheetCornerRadius), 0, 0] : this.presentation == \"end\" || this.presentation == \"start\" ? 0 : Math.max(0, $theme.sheetCornerRadius - 2) }",
+   "default": "{ this.presentation == \"bottom\" ? [(@theme.sheetCornerRadius), (@theme.sheetCornerRadius), 0, 0] : this.presentation == \"end\" || this.presentation == \"start\" ? 0 : Math.max(0, @theme.sheetCornerRadius - 2) }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -78946,7 +78964,7 @@
    "parent": "Toast",
    "seeAlso": [],
    "type": "Radius",
-   "default": "{ $theme.toastCornerRadius }",
+   "default": "{ @theme.toastCornerRadius }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -78968,7 +78986,7 @@
    "parent": "Toast",
    "seeAlso": [],
    "type": "Fill",
-   "default": "{ $theme.toastFramePiece == null ? $theme.toastFill : null }",
+   "default": "{ @theme.toastFramePiece == null ? @theme.toastFill : null }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -78990,7 +79008,7 @@
    "parent": "Toast",
    "seeAlso": [],
    "type": "Stroke",
-   "default": "{ $theme.tooltipStrokeColor != null && $theme.toastFramePiece == null ? Stroke(1, $theme.tooltipStrokeColor) : null }",
+   "default": "{ @theme.tooltipStrokeColor != null && @theme.toastFramePiece == null ? Stroke(1, @theme.tooltipStrokeColor) : null }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -79012,7 +79030,7 @@
    "parent": "Toast",
    "seeAlso": [],
    "type": "Shadow",
-   "default": "{ $theme.toastShadow }",
+   "default": "{ @theme.toastShadow }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -79210,7 +79228,7 @@
    "parent": "Window",
    "seeAlso": [],
    "type": "Fill",
-   "default": "{ frame && $theme.windowFramePiece == null ? $theme.colorSurface : null }",
+   "default": "{ frame && @theme.windowFramePiece == null ? @theme.colorSurface : null }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -79232,7 +79250,7 @@
    "parent": "Window",
    "seeAlso": [],
    "type": "Stroke",
-   "default": "{ frame ? Stroke(1, $theme.colorLine) : null }",
+   "default": "{ frame ? Stroke(1, @theme.colorLine) : null }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -79254,7 +79272,7 @@
    "parent": "Window",
    "seeAlso": [],
    "type": "Radius",
-   "default": "{ frame ? ($theme.windowCornerRadius) : 0 }",
+   "default": "{ frame ? (@theme.windowCornerRadius) : 0 }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -79276,7 +79294,7 @@
    "parent": "Window",
    "seeAlso": [],
    "type": "Shadow",
-   "default": "{ !frame ? null : active ? $theme.windowShadow : $theme.windowInactiveShadow }",
+   "default": "{ !frame ? null : active ? @theme.windowShadow : @theme.windowInactiveShadow }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -79474,7 +79492,7 @@
    "parent": "WindowButton",
    "seeAlso": [],
    "type": "Fill",
-   "default": "{ $theme.windowControlsSpacing != null ? null : this._tone() }",
+   "default": "{ @theme.windowControlsSpacing != null ? null : this._tone() }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -79606,7 +79624,7 @@
    "parent": "TabBar",
    "seeAlso": [],
    "type": "string",
-   "default": "{ $theme.tabBarStyle == \"underline\" ? \"underline\" : \"track\" }",
+   "default": "{ @theme.tabBarStyle == \"underline\" ? \"underline\" : \"track\" }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -79628,7 +79646,7 @@
    "parent": "TabBar",
    "seeAlso": [],
    "type": "string",
-   "default": "{ $theme.tabBarFacePiece ?? \"\" }",
+   "default": "{ @theme.tabBarFacePiece ?? \"\" }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -79672,12 +79690,12 @@
    "parent": "TabBar",
    "seeAlso": [],
    "type": "Length",
-   "default": "{ $theme.tabBarHeight }",
+   "default": "{ @theme.tabBarHeight }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
     "from": "Segmented",
-    "was": "{ $theme.segmentedHeight }"
+    "was": "{ @theme.segmentedHeight }"
    }
   },
   "TabBar.segmentWidths": {
@@ -79694,7 +79712,7 @@
    "parent": "TabBar",
    "seeAlso": [],
    "type": "\"equal\" | \"proportional\"",
-   "default": "{ $theme.tabBarWidthStyle }",
+   "default": "{ @theme.tabBarWidthStyle }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -79716,7 +79734,7 @@
    "parent": "TabBar",
    "seeAlso": [],
    "type": "number",
-   "default": "{ $theme.tabBarLabelInset }",
+   "default": "{ @theme.tabBarLabelInset }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -79738,7 +79756,7 @@
    "parent": "TabBar",
    "seeAlso": [],
    "type": "number",
-   "default": "{ $theme.tabBarLabelOffsetY }",
+   "default": "{ @theme.tabBarLabelOffsetY }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -79826,7 +79844,7 @@
    "parent": "Tree",
    "seeAlso": [],
    "type": "number",
-   "default": "{ disabled ? ($theme.opacityDisabled) : 1 }",
+   "default": "{ disabled ? (@theme.opacityDisabled) : 1 }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -79892,7 +79910,7 @@
    "parent": "TreeRow",
    "seeAlso": [],
    "type": "Length",
-   "default": "{ $theme.treeRowHeight * this.t }",
+   "default": "{ @theme.treeRowHeight * this.t }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -80332,7 +80350,7 @@
    "parent": "Splitter",
    "seeAlso": [],
    "type": "number",
-   "default": "{ disabled ? $theme.opacityDisabled : 1 }",
+   "default": "{ disabled ? @theme.opacityDisabled : 1 }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -80398,7 +80416,7 @@
    "parent": "DatePicker",
    "seeAlso": [],
    "type": "string",
-   "default": "{ ($fieldLabel ?? \"\") != \"\" ? ($fieldLabel ?? \"\") + (display != \"\" ? \", \" + display : \"\") : \"\" }",
+   "default": "{ (@fieldLabel ?? \"\") != \"\" ? (@fieldLabel ?? \"\") + (display != \"\" ? \", \" + display : \"\") : \"\" }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -80464,7 +80482,7 @@
    "parent": "DatePicker",
    "seeAlso": [],
    "type": "Length",
-   "default": "{ this._asPopUp ? $theme.buttonHeight : $theme.comboboxHeight }",
+   "default": "{ this._asPopUp ? @theme.buttonHeight : @theme.comboboxHeight }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -80486,7 +80504,7 @@
    "parent": "DatePicker",
    "seeAlso": [],
    "type": "Fill",
-   "default": "{ this._asPopUp ? null : $theme.colorSurface }",
+   "default": "{ this._asPopUp ? null : @theme.colorSurface }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -80530,7 +80548,7 @@
    "parent": "DatePicker",
    "seeAlso": [],
    "type": "Radius",
-   "default": "{ $theme.textInputCornerRadius }",
+   "default": "{ @theme.textInputCornerRadius }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -80552,7 +80570,7 @@
    "parent": "DatePicker",
    "seeAlso": [],
    "type": "number",
-   "default": "{ disabled ? ($theme.opacityDisabled) : 1 }",
+   "default": "{ disabled ? (@theme.opacityDisabled) : 1 }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -80948,7 +80966,7 @@
    "parent": "Stepper",
    "seeAlso": [],
    "type": "Length",
-   "default": "{ this._spin ? $theme.textInputHeight : $theme.segmentedHeight }",
+   "default": "{ this._spin ? @theme.textInputHeight : @theme.segmentedHeight }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -80970,7 +80988,7 @@
    "parent": "Stepper",
    "seeAlso": [],
    "type": "Radius",
-   "default": "{ this._spin ? 0 : $theme.segmentedCornerRadius }",
+   "default": "{ this._spin ? 0 : @theme.segmentedCornerRadius }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -80992,7 +81010,7 @@
    "parent": "Stepper",
    "seeAlso": [],
    "type": "Fill",
-   "default": "{ this._spin ? null : this._plain ? $theme.segmentedTrackFill : null }",
+   "default": "{ this._spin ? null : this._plain ? @theme.segmentedTrackFill : null }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -81014,7 +81032,7 @@
    "parent": "Stepper",
    "seeAlso": [],
    "type": "number",
-   "default": "{ disabled ? $theme.opacityDisabled : 1 }",
+   "default": "{ disabled ? @theme.opacityDisabled : 1 }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -81080,7 +81098,7 @@
    "parent": "StepperButton",
    "seeAlso": [],
    "type": "Length",
-   "default": "{ this.stepper._spin ? $theme.spinButtonWidth : this.stepper._plain ? parent.height - 4 : parent.height }",
+   "default": "{ this.stepper._spin ? @theme.spinButtonWidth : this.stepper._plain ? parent.height - 4 : parent.height }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -81124,7 +81142,7 @@
    "parent": "StepperButton",
    "seeAlso": [],
    "type": "Radius",
-   "default": "{ Math.max(0, $theme.segmentedCornerRadius - 2) }",
+   "default": "{ Math.max(0, @theme.segmentedCornerRadius - 2) }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -81256,7 +81274,7 @@
    "parent": "Toolbar",
    "seeAlso": [],
    "type": "Length",
-   "default": "{ $theme.segmentedHeight }",
+   "default": "{ @theme.segmentedHeight }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -81278,7 +81296,7 @@
    "parent": "Toolbar",
    "seeAlso": [],
    "type": "Radius",
-   "default": "{ $theme.segmentedCornerRadius }",
+   "default": "{ @theme.segmentedCornerRadius }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -81300,7 +81318,7 @@
    "parent": "Toolbar",
    "seeAlso": [],
    "type": "Fill",
-   "default": "{ this._plain ? $theme.segmentedTrackFill : null }",
+   "default": "{ this._plain ? @theme.segmentedTrackFill : null }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -81322,7 +81340,7 @@
    "parent": "Toolbar",
    "seeAlso": [],
    "type": "ClipPath",
-   "default": "{ !this._plain && $theme.segmentedCornerRadius > 0 }",
+   "default": "{ !this._plain && @theme.segmentedCornerRadius > 0 }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -81520,7 +81538,7 @@
    "parent": "ToolButton",
    "seeAlso": [],
    "type": "Radius",
-   "default": "{ this._plain ? Math.max(0, $theme.segmentedCornerRadius - 2) : 0 }",
+   "default": "{ this._plain ? Math.max(0, @theme.segmentedCornerRadius - 2) : 0 }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -81542,7 +81560,7 @@
    "parent": "ToolButton",
    "seeAlso": [],
    "type": "Fill",
-   "default": "{ !this._plain ? null : toggle && on ? ($theme.segmentedSelectedFill) : this._stateFill() }",
+   "default": "{ !this._plain ? null : toggle && on ? (@theme.segmentedSelectedFill) : this._stateFill() }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -81564,7 +81582,7 @@
    "parent": "ToolButton",
    "seeAlso": [],
    "type": "Stroke",
-   "default": "{ toggle && on && this._plain ? Stroke(1, $theme.colorControlStroke) : null }",
+   "default": "{ toggle && on && this._plain ? Stroke(1, @theme.colorControlStroke) : null }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -81586,7 +81604,7 @@
    "parent": "ToolButton",
    "seeAlso": [],
    "type": "number",
-   "default": "{ disabled ? $theme.opacityDisabled : 1 }",
+   "default": "{ disabled ? @theme.opacityDisabled : 1 }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -81674,7 +81692,7 @@
    "parent": "ToolbarDivider",
    "seeAlso": [],
    "type": "Fill",
-   "default": "{ this._plain ? $theme.colorLine : null }",
+   "default": "{ this._plain ? @theme.colorLine : null }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -81740,7 +81758,7 @@
    "parent": "Breadcrumb",
    "seeAlso": [],
    "type": "Length",
-   "default": "{ $theme.segmentedHeight }",
+   "default": "{ @theme.segmentedHeight }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -82092,7 +82110,7 @@
    "parent": "MonthCalendarDay",
    "seeAlso": [],
    "type": "Radius",
-   "default": "{ $theme.monthCalendarDayCornerRadius ?? this.width / 2 }",
+   "default": "{ @theme.monthCalendarDayCornerRadius ?? this.width / 2 }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -82114,7 +82132,7 @@
    "parent": "MonthCalendarDay",
    "seeAlso": [],
    "type": "Fill",
-   "default": "{ this._todayFilled ? $theme.monthCalendarTodayFill : :selected == true && !this._ring ? this.accentFill : this.plainFill }",
+   "default": "{ this._todayFilled ? @theme.monthCalendarTodayFill : :selected == true && !this._ring ? this.accentFill : this.plainFill }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -82136,7 +82154,7 @@
    "parent": "MonthCalendarDay",
    "seeAlso": [],
    "type": "Stroke",
-   "default": "{ :selected == true && this._ring ? Stroke(1, $theme.colorAccent)\n: :today == true && :selected != true && !this._todayFilled ? Stroke(1.5, $theme.colorAccent) : null }",
+   "default": "{ :selected == true && this._ring ? Stroke(1, @theme.colorAccent)\n: :today == true && :selected != true && !this._todayFilled ? Stroke(1.5, @theme.colorAccent) : null }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -82158,7 +82176,7 @@
    "parent": "MonthCalendarDay",
    "seeAlso": [],
    "type": "number",
-   "default": "{ disabled ? ($theme.opacityDisabled) : 1 }",
+   "default": "{ disabled ? (@theme.opacityDisabled) : 1 }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -82224,7 +82242,7 @@
    "parent": "MonthCalendarArrow",
    "seeAlso": [],
    "type": "Length",
-   "default": "{ $theme.sizeControlHeight - 2 }",
+   "default": "{ @theme.sizeControlHeight - 2 }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -82268,7 +82286,7 @@
    "parent": "MonthCalendarArrow",
    "seeAlso": [],
    "type": "Radius",
-   "default": "{ $theme.radiusM }",
+   "default": "{ @theme.radiusM }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -82290,7 +82308,7 @@
    "parent": "MonthCalendarArrow",
    "seeAlso": [],
    "type": "Fill",
-   "default": "{ pressed ? $theme.colorControlPressed : hovered ? $theme.colorControlHovered : null }",
+   "default": "{ pressed ? @theme.colorControlPressed : hovered ? @theme.colorControlHovered : null }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -82312,7 +82330,7 @@
    "parent": "MonthCalendarArrow",
    "seeAlso": [],
    "type": "number",
-   "default": "{ disabled ? ($theme.opacityDisabled) : 1 }",
+   "default": "{ disabled ? (@theme.opacityDisabled) : 1 }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -82488,7 +82506,7 @@
    "parent": "ShortcutsPanel",
    "seeAlso": [],
    "type": "Fill",
-   "default": "{ $theme.colorSurface }",
+   "default": "{ @theme.colorSurface }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -82686,7 +82704,7 @@
    "parent": "RangeSlider",
    "seeAlso": [],
    "type": "Length",
-   "default": "{ $theme.sizeControlHeight }",
+   "default": "{ @theme.sizeControlHeight }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -82796,7 +82814,7 @@
    "parent": "RangeSlider",
    "seeAlso": [],
    "type": "number",
-   "default": "{ disabled ? $theme.opacityDisabled : 1 }",
+   "default": "{ disabled ? @theme.opacityDisabled : 1 }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -82972,7 +82990,7 @@
    "parent": "RangeThumb",
    "seeAlso": [],
    "type": "Length",
-   "default": "{ $theme.sliderThumbSize }",
+   "default": "{ @theme.sliderThumbSize }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -82994,7 +83012,7 @@
    "parent": "RangeThumb",
    "seeAlso": [],
    "type": "Length",
-   "default": "{ $theme.sliderThumbSize }",
+   "default": "{ @theme.sliderThumbSize }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -83060,7 +83078,7 @@
    "parent": "RangeThumb",
    "seeAlso": [],
    "type": "Fill",
-   "default": "{ $theme.sliderThumbFill }",
+   "default": "{ @theme.sliderThumbFill }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -83082,7 +83100,7 @@
    "parent": "RangeThumb",
    "seeAlso": [],
    "type": "Stroke",
-   "default": "{ Stroke(1, this.focused ? $theme.colorAccent : $theme.colorControlStroke) }",
+   "default": "{ Stroke(1, this.focused ? @theme.colorAccent : @theme.colorControlStroke) }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -83126,7 +83144,7 @@
    "parent": "ValueControl",
    "seeAlso": [],
    "type": "string",
-   "default": "{ $fieldLabel ?? \"\" }",
+   "default": "{ @fieldLabel ?? \"\" }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -83214,12 +83232,12 @@
    "parent": "TextInput",
    "seeAlso": [],
    "type": "string",
-   "default": "{ ($fieldLabel ?? \"\") || (this._hinted ? this.placeholder : \"\") }",
+   "default": "{ (@fieldLabel ?? \"\") || (this._hinted ? this.placeholder : \"\") }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
     "from": "ValueControl",
-    "was": "{ $fieldLabel ?? \"\" }"
+    "was": "{ @fieldLabel ?? \"\" }"
    }
   },
   "TextInput.fieldValue": {
@@ -83324,7 +83342,7 @@
    "parent": "TextInput",
    "seeAlso": [],
    "type": "Fill",
-   "default": "{ $theme.colorSurface }",
+   "default": "{ @theme.colorSurface }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -83368,7 +83386,7 @@
    "parent": "TextInput",
    "seeAlso": [],
    "type": "Radius",
-   "default": "{ $theme.textInputCornerRadius }",
+   "default": "{ @theme.textInputCornerRadius }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -83390,7 +83408,7 @@
    "parent": "TextInput",
    "seeAlso": [],
    "type": "number",
-   "default": "{ disabled ? ($theme.opacityDisabled) : 1 }",
+   "default": "{ disabled ? (@theme.opacityDisabled) : 1 }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -91266,7 +91284,7 @@
    "parent": "ScrollBarHost",
    "seeAlso": [],
    "type": "string",
-   "default": "{ $theme.scrollBarPiece ?? \"\" }",
+   "default": "{ @theme.scrollBarPiece ?? \"\" }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -91288,7 +91306,7 @@
    "parent": "ScrollBarHost",
    "seeAlso": [],
    "type": "boolean",
-   "default": "{ kind != \"\" && (this.scrollable || $overlays != null) }",
+   "default": "{ kind != \"\" && (this.scrollable || @overlays != null) }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -91310,7 +91328,7 @@
    "parent": "ScrollBarHost",
    "seeAlso": [],
    "type": "Length",
-   "default": "{ $theme.scrollBarWidth }",
+   "default": "{ @theme.scrollBarWidth }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -91860,7 +91878,7 @@
    "parent": "CarouselArrow",
    "seeAlso": [],
    "type": "Fill",
-   "default": "{ this.pressed ? $theme.colorControlPressed : this.hovered ? $theme.colorControlHovered : $theme.colorControl }",
+   "default": "{ this.pressed ? @theme.colorControlPressed : this.hovered ? @theme.colorControlHovered : @theme.colorControl }",
    "readOnly": false,
    "inheritedFrom": null,
    "overrides": {
@@ -98845,7 +98863,7 @@
       "cls": "AppearanceSwitch",
       "member": "fill",
       "kind": "attribute",
-      "detail": "= { pressed ? $theme.colorControlPressed : hovered ? $theme.colorControlHovered : null }",
+      "detail": "= { pressed ? @theme.colorControlPressed : hovered ? @theme.colorControlHovered : null }",
       "loc": "reference/AppearanceSwitch"
      },
      {
@@ -98861,7 +98879,7 @@
       "cls": "Card",
       "member": "fill",
       "kind": "attribute",
-      "detail": "= { $theme.colorSurface }",
+      "detail": "= { @theme.colorSurface }",
       "loc": "reference/Card"
      },
      {
@@ -98885,7 +98903,7 @@
       "cls": "DatePicker",
       "member": "fill",
       "kind": "attribute",
-      "detail": "= { this._asPopUp ? null : $theme.colorSurface }",
+      "detail": "= { this._asPopUp ? null : @theme.colorSurface }",
       "loc": "reference/DatePicker"
      },
      {
@@ -98893,7 +98911,7 @@
       "cls": "MenuBar",
       "member": "fill",
       "kind": "attribute",
-      "detail": "= { $theme.menuBarFramePiece == null ? $theme.menuBarFill : null }",
+      "detail": "= { @theme.menuBarFramePiece == null ? @theme.menuBarFill : null }",
       "loc": "reference/MenuBar"
      },
      {
@@ -98917,7 +98935,7 @@
       "cls": "ProgressBar",
       "member": "fill",
       "kind": "attribute",
-      "detail": "= { $theme.progressBarPiece != null ? null : $theme.sliderTrackFill ?? $theme.colorTrack }",
+      "detail": "= { @theme.progressBarPiece != null ? null : @theme.sliderTrackFill ?? @theme.colorTrack }",
       "loc": "reference/ProgressBar"
      },
      {
@@ -98949,7 +98967,7 @@
       "cls": "SearchField",
       "member": "fill",
       "kind": "attribute",
-      "detail": "= { $theme.searchFieldFill }",
+      "detail": "= { @theme.searchFieldFill }",
       "loc": "reference/SearchField"
      },
      {
@@ -98957,7 +98975,7 @@
       "cls": "Segmented",
       "member": "fill",
       "kind": "attribute",
-      "detail": "= { _underline || _outlined || _connected || !_plain ? null : $theme.segmentedTrackFill }",
+      "detail": "= { _underline || _outlined || _connected || !_plain ? null : @theme.segmentedTrackFill }",
       "loc": "reference/Segmented"
      },
      {
@@ -98965,7 +98983,7 @@
       "cls": "ShortcutsPanel",
       "member": "fill",
       "kind": "attribute",
-      "detail": "= { $theme.colorSurface }",
+      "detail": "= { @theme.colorSurface }",
       "loc": "reference/ShortcutsPanel"
      },
      {
@@ -98973,7 +98991,7 @@
       "cls": "Stepper",
       "member": "fill",
       "kind": "attribute",
-      "detail": "= { this._spin ? null : this._plain ? $theme.segmentedTrackFill : null }",
+      "detail": "= { this._spin ? null : this._plain ? @theme.segmentedTrackFill : null }",
       "loc": "reference/Stepper"
      },
      {
@@ -98989,7 +99007,7 @@
       "cls": "TableRow",
       "member": "fill",
       "kind": "attribute",
-      "detail": "= { selected ? $theme.colorControlSelected : hovered ? $theme.colorControlHovered : null }",
+      "detail": "= { selected ? @theme.colorControlSelected : hovered ? @theme.colorControlHovered : null }",
       "loc": "reference/TableRow"
      },
      {
@@ -99005,7 +99023,7 @@
       "cls": "TextInput",
       "member": "fill",
       "kind": "attribute",
-      "detail": "= { $theme.colorSurface }",
+      "detail": "= { @theme.colorSurface }",
       "loc": "reference/TextInput"
      },
      {
@@ -99037,7 +99055,7 @@
       "cls": "Toast",
       "member": "fill",
       "kind": "attribute",
-      "detail": "= { $theme.toastFramePiece == null ? $theme.toastFill : null }",
+      "detail": "= { @theme.toastFramePiece == null ? @theme.toastFill : null }",
       "loc": "reference/Toast"
      },
      {
@@ -99045,7 +99063,7 @@
       "cls": "Toolbar",
       "member": "fill",
       "kind": "attribute",
-      "detail": "= { this._plain ? $theme.segmentedTrackFill : null }",
+      "detail": "= { this._plain ? @theme.segmentedTrackFill : null }",
       "loc": "reference/Toolbar"
      },
      {
@@ -99053,7 +99071,7 @@
       "cls": "ToolbarDivider",
       "member": "fill",
       "kind": "attribute",
-      "detail": "= { this._plain ? $theme.colorLine : null }",
+      "detail": "= { this._plain ? @theme.colorLine : null }",
       "loc": "reference/ToolbarDivider"
      },
      {
@@ -99061,7 +99079,7 @@
       "cls": "ToolButton",
       "member": "fill",
       "kind": "attribute",
-      "detail": "= { !this._plain ? null : toggle && on ? ($theme.segmentedSelectedFill) : this._stateFill() }",
+      "detail": "= { !this._plain ? null : toggle && on ? (@theme.segmentedSelectedFill) : this._stateFill() }",
       "loc": "reference/ToolButton"
      },
      {
@@ -99069,7 +99087,7 @@
       "cls": "Tooltip",
       "member": "fill",
       "kind": "attribute",
-      "detail": "= { $theme.tooltipFill }",
+      "detail": "= { @theme.tooltipFill }",
       "loc": "reference/Tooltip"
      },
      {
@@ -99085,7 +99103,7 @@
       "cls": "Window",
       "member": "fill",
       "kind": "attribute",
-      "detail": "= { frame && $theme.windowFramePiece == null ? $theme.colorSurface : null }",
+      "detail": "= { frame && @theme.windowFramePiece == null ? @theme.colorSurface : null }",
       "loc": "reference/Window"
      },
      {
@@ -99194,7 +99212,7 @@
       "cls": "AppearanceSwitch",
       "member": "width",
       "kind": "attribute",
-      "detail": "= { $theme.appearanceSwitchSize }",
+      "detail": "= { @theme.appearanceSwitchSize }",
       "loc": "reference/AppearanceSwitch"
      },
      {
@@ -99202,7 +99220,7 @@
       "cls": "Breadcrumb",
       "member": "height",
       "kind": "attribute",
-      "detail": "= { $theme.segmentedHeight }",
+      "detail": "= { @theme.segmentedHeight }",
       "loc": "reference/Breadcrumb"
      },
      {
@@ -99210,7 +99228,7 @@
       "cls": "Button",
       "member": "height",
       "kind": "attribute",
-      "detail": "= { $theme.buttonHeight }",
+      "detail": "= { @theme.buttonHeight }",
       "loc": "reference/Button"
      },
      {
@@ -99234,7 +99252,7 @@
       "cls": "Checkbox",
       "member": "height",
       "kind": "attribute",
-      "detail": "= { $theme.sizeControlHeight }",
+      "detail": "= { @theme.sizeControlHeight }",
       "loc": "reference/Checkbox"
      },
      {
@@ -99242,7 +99260,7 @@
       "cls": "Checkbox",
       "member": "width",
       "kind": "attribute",
-      "detail": "= { this._box.width + (label == \"\" ? 0 : $theme.checkboxLabelGap + this._cap.width) }",
+      "detail": "= { this._box.width + (label == \"\" ? 0 : @theme.checkboxLabelGap + this._cap.width) }",
       "loc": "reference/Checkbox"
      },
      {
@@ -99250,7 +99268,7 @@
       "cls": "Combobox",
       "member": "height",
       "kind": "attribute",
-      "detail": "= { $theme.comboboxHeight }",
+      "detail": "= { @theme.comboboxHeight }",
       "loc": "reference/Combobox"
      },
      {
@@ -99298,7 +99316,7 @@
       "cls": "DatePicker",
       "member": "height",
       "kind": "attribute",
-      "detail": "= { this._asPopUp ? $theme.buttonHeight : $theme.comboboxHeight }",
+      "detail": "= { this._asPopUp ? @theme.buttonHeight : @theme.comboboxHeight }",
       "loc": "reference/DatePicker"
      },
      {
@@ -99322,7 +99340,7 @@
       "cls": "Dialog",
       "member": "width",
       "kind": "attribute",
-      "detail": "= { this._full ? this._hostW : Math.min(this._hostW - 32, $theme.dialogWidth) }",
+      "detail": "= { this._full ? this._hostW : Math.min(this._hostW - 32, @theme.dialogWidth) }",
       "loc": "reference/Dialog"
      },
      {
@@ -99338,7 +99356,7 @@
       "cls": "Dialog",
       "member": "y",
       "kind": "attribute",
-      "detail": "= { this._full ? 0 : Math.round(Math.max(this._keyboardH > 0 ? 8 : 40, (this._hostH - this._keyboardH - this.height) / ($theme.dialogPlacement == \"center\" ? 2 : 3))) }",
+      "detail": "= { this._full ? 0 : Math.round(Math.max(this._keyboardH > 0 ? 8 : 40, (this._hostH - this._keyboardH - this.height) / (@theme.dialogPlacement == \"center\" ? 2 : 3))) }",
       "loc": "reference/Dialog"
      },
      {
@@ -99378,7 +99396,7 @@
       "cls": "Gauge",
       "member": "height",
       "kind": "attribute",
-      "detail": "= { Math.max($theme.gaugeHeight, label == \"\" ? 0 : Math.ceil($theme.typeBodySize * $theme.typeLineHeight)) }",
+      "detail": "= { Math.max(@theme.gaugeHeight, label == \"\" ? 0 : Math.ceil(@theme.typeBodySize * @theme.typeLineHeight)) }",
       "loc": "reference/Gauge"
      },
      {
@@ -99426,7 +99444,7 @@
       "cls": "Menu",
       "member": "width",
       "kind": "attribute",
-      "detail": "= { Math.max(minWidth, _as, _as > 0 ? 0 : _floor, widestCustom, ($theme.menuWidthStyle == \"item\") ? _textEdge + _widestItem : _columnsWidth) }",
+      "detail": "= { Math.max(minWidth, _as, _as > 0 ? 0 : _floor, widestCustom, (@theme.menuWidthStyle == \"item\") ? _textEdge + _widestItem : _columnsWidth) }",
       "loc": "reference/Menu"
      },
      {
@@ -99434,7 +99452,7 @@
       "cls": "MenuBar",
       "member": "height",
       "kind": "attribute",
-      "detail": "= { compact ? 0 : $theme.menuBarHeight }",
+      "detail": "= { compact ? 0 : @theme.menuBarHeight }",
       "loc": "reference/MenuBar"
      },
      {
@@ -99490,7 +99508,7 @@
       "cls": "ProgressBar",
       "member": "height",
       "kind": "attribute",
-      "detail": "= { $theme.progressBarHeight }",
+      "detail": "= { @theme.progressBarHeight }",
       "loc": "reference/ProgressBar"
      },
      {
@@ -99506,7 +99524,7 @@
       "cls": "Radio",
       "member": "height",
       "kind": "attribute",
-      "detail": "= { Math.max(this._dot.width + 4, $theme.sizeControlHeight) }",
+      "detail": "= { Math.max(this._dot.width + 4, @theme.sizeControlHeight) }",
       "loc": "reference/Radio"
      },
      {
@@ -99514,7 +99532,7 @@
       "cls": "Radio",
       "member": "width",
       "kind": "attribute",
-      "detail": "= { this._dot.width + (label == \"\" ? 0 : $theme.checkboxLabelGap + this._cap.width) }",
+      "detail": "= { this._dot.width + (label == \"\" ? 0 : @theme.checkboxLabelGap + this._cap.width) }",
       "loc": "reference/Radio"
      },
      {
@@ -99522,7 +99540,7 @@
       "cls": "RangeSlider",
       "member": "height",
       "kind": "attribute",
-      "detail": "= { $theme.sizeControlHeight }",
+      "detail": "= { @theme.sizeControlHeight }",
       "loc": "reference/RangeSlider"
      },
      {
@@ -99538,7 +99556,7 @@
       "cls": "SearchField",
       "member": "height",
       "kind": "attribute",
-      "detail": "= { $theme.searchFieldHeight }",
+      "detail": "= { @theme.searchFieldHeight }",
       "loc": "reference/SearchField"
      },
      {
@@ -99546,7 +99564,7 @@
       "cls": "Segmented",
       "member": "height",
       "kind": "attribute",
-      "detail": "= { $theme.segmentedHeight }",
+      "detail": "= { @theme.segmentedHeight }",
       "loc": "reference/Segmented"
      },
      {
@@ -99642,7 +99660,7 @@
       "cls": "Slider",
       "member": "height",
       "kind": "attribute",
-      "detail": "= { $theme.sizeControlHeight }",
+      "detail": "= { @theme.sizeControlHeight }",
       "loc": "reference/Slider"
      },
      {
@@ -99690,7 +99708,7 @@
       "cls": "Stepper",
       "member": "height",
       "kind": "attribute",
-      "detail": "= { this._spin ? $theme.textInputHeight : $theme.segmentedHeight }",
+      "detail": "= { this._spin ? @theme.textInputHeight : @theme.segmentedHeight }",
       "loc": "reference/Stepper"
      },
      {
@@ -99706,7 +99724,7 @@
       "cls": "Switch",
       "member": "height",
       "kind": "attribute",
-      "detail": "= { $theme.switchHeight }",
+      "detail": "= { @theme.switchHeight }",
       "loc": "reference/Switch"
      },
      {
@@ -99722,7 +99740,7 @@
       "cls": "TabBar",
       "member": "height",
       "kind": "attribute",
-      "detail": "= { $theme.tabBarHeight }",
+      "detail": "= { @theme.tabBarHeight }",
       "loc": "reference/TabBar"
      },
      {
@@ -99770,7 +99788,7 @@
       "cls": "Toolbar",
       "member": "height",
       "kind": "attribute",
-      "detail": "= { $theme.segmentedHeight }",
+      "detail": "= { @theme.segmentedHeight }",
       "loc": "reference/Toolbar"
      },
      {
@@ -99947,7 +99965,7 @@
       "cls": "AppearanceSwitch",
       "member": "cornerRadius",
       "kind": "attribute",
-      "detail": "= { Math.min($theme.radiusM, height / 2) }",
+      "detail": "= { Math.min(@theme.radiusM, height / 2) }",
       "loc": "reference/AppearanceSwitch"
      },
      {
@@ -99955,7 +99973,7 @@
       "cls": "Button",
       "member": "cornerRadius",
       "kind": "attribute",
-      "detail": "= { Math.min($theme.buttonCornerRadius, height / 2) }",
+      "detail": "= { Math.min(@theme.buttonCornerRadius, height / 2) }",
       "loc": "reference/Button"
      },
      {
@@ -99963,7 +99981,7 @@
       "cls": "Card",
       "member": "cornerRadius",
       "kind": "attribute",
-      "detail": "= { $theme.radiusM }",
+      "detail": "= { @theme.radiusM }",
       "loc": "reference/Card"
      },
      {
@@ -99971,7 +99989,7 @@
       "cls": "DataGridCell",
       "member": "cornerRadius",
       "kind": "attribute",
-      "detail": "= { $theme.tableCellCornerRadius }",
+      "detail": "= { @theme.tableCellCornerRadius }",
       "loc": "reference/DataGridCell"
      },
      {
@@ -99979,7 +99997,7 @@
       "cls": "DatePicker",
       "member": "cornerRadius",
       "kind": "attribute",
-      "detail": "= { $theme.textInputCornerRadius }",
+      "detail": "= { @theme.textInputCornerRadius }",
       "loc": "reference/DatePicker"
      },
      {
@@ -99987,7 +100005,7 @@
       "cls": "Dialog",
       "member": "cornerRadius",
       "kind": "attribute",
-      "detail": "= { this._full ? 0 : $theme.step($theme.dialogCornerRadius, 2) }",
+      "detail": "= { this._full ? 0 : @theme.step(@theme.dialogCornerRadius, 2) }",
       "loc": "reference/Dialog"
      },
      {
@@ -99995,7 +100013,7 @@
       "cls": "Popover",
       "member": "cornerRadius",
       "kind": "attribute",
-      "detail": "= { this._asSheet ? [($theme.sheetCornerRadius) - 2, ($theme.sheetCornerRadius) - 2, 0, 0] : ($theme.popoverCornerRadius) }",
+      "detail": "= { this._asSheet ? [(@theme.sheetCornerRadius) - 2, (@theme.sheetCornerRadius) - 2, 0, 0] : (@theme.popoverCornerRadius) }",
       "loc": "reference/Popover"
      },
      {
@@ -100003,7 +100021,7 @@
       "cls": "ProgressBar",
       "member": "cornerRadius",
       "kind": "attribute",
-      "detail": "= { $theme.progressBarPiece != null ? 0 : $theme.radiusPill ?? height / 2 }",
+      "detail": "= { @theme.progressBarPiece != null ? 0 : @theme.radiusPill ?? height / 2 }",
       "loc": "reference/ProgressBar"
      },
      {
@@ -100011,7 +100029,7 @@
       "cls": "SearchField",
       "member": "cornerRadius",
       "kind": "attribute",
-      "detail": "= { Math.min($theme.radiusPill ?? height / 2, height / 2) }",
+      "detail": "= { Math.min(@theme.radiusPill ?? height / 2, height / 2) }",
       "loc": "reference/SearchField"
      },
      {
@@ -100027,7 +100045,7 @@
       "cls": "Sheet",
       "member": "cornerRadius",
       "kind": "attribute",
-      "detail": "= { this.presentation == \"bottom\" ? [($theme.sheetCornerRadius), ($theme.sheetCornerRadius), 0, 0] : this.presentation == \"end\" || this.presentation == \"start\" ? 0 : Math.max(0, $theme.sheetCornerRadius - 2) }",
+      "detail": "= { this.presentation == \"bottom\" ? [(@theme.sheetCornerRadius), (@theme.sheetCornerRadius), 0, 0] : this.presentation == \"end\" || this.presentation == \"start\" ? 0 : Math.max(0, @theme.sheetCornerRadius - 2) }",
       "loc": "reference/Sheet"
      },
      {
@@ -100043,7 +100061,7 @@
       "cls": "Stepper",
       "member": "cornerRadius",
       "kind": "attribute",
-      "detail": "= { this._spin ? 0 : $theme.segmentedCornerRadius }",
+      "detail": "= { this._spin ? 0 : @theme.segmentedCornerRadius }",
       "loc": "reference/Stepper"
      },
      {
@@ -100051,7 +100069,7 @@
       "cls": "TextInput",
       "member": "cornerRadius",
       "kind": "attribute",
-      "detail": "= { $theme.textInputCornerRadius }",
+      "detail": "= { @theme.textInputCornerRadius }",
       "loc": "reference/TextInput"
      },
      {
@@ -100059,7 +100077,7 @@
       "cls": "Toast",
       "member": "cornerRadius",
       "kind": "attribute",
-      "detail": "= { $theme.toastCornerRadius }",
+      "detail": "= { @theme.toastCornerRadius }",
       "loc": "reference/Toast"
      },
      {
@@ -100067,7 +100085,7 @@
       "cls": "Toolbar",
       "member": "cornerRadius",
       "kind": "attribute",
-      "detail": "= { $theme.segmentedCornerRadius }",
+      "detail": "= { @theme.segmentedCornerRadius }",
       "loc": "reference/Toolbar"
      },
      {
@@ -100075,7 +100093,7 @@
       "cls": "ToolButton",
       "member": "cornerRadius",
       "kind": "attribute",
-      "detail": "= { this._plain ? Math.max(0, $theme.segmentedCornerRadius - 2) : 0 }",
+      "detail": "= { this._plain ? Math.max(0, @theme.segmentedCornerRadius - 2) : 0 }",
       "loc": "reference/ToolButton"
      },
      {
@@ -100083,7 +100101,7 @@
       "cls": "Tooltip",
       "member": "cornerRadius",
       "kind": "attribute",
-      "detail": "= { $theme.tooltipCornerRadius }",
+      "detail": "= { @theme.tooltipCornerRadius }",
       "loc": "reference/Tooltip"
      },
      {
@@ -100099,7 +100117,7 @@
       "cls": "Window",
       "member": "cornerRadius",
       "kind": "attribute",
-      "detail": "= { frame ? ($theme.windowCornerRadius) : 0 }",
+      "detail": "= { frame ? (@theme.windowCornerRadius) : 0 }",
       "loc": "reference/Window"
      }
     ],
@@ -100140,7 +100158,7 @@
       "cls": "SearchField",
       "member": "padding",
       "kind": "attribute",
-      "detail": "= { [0, $theme.searchFieldPadding + ($theme.searchFieldIconPlacement == \"end\" ? _glassRoom() : 0), 0, $theme.searchFieldPadding + ($theme.searchFieldIconPlacement == \"start\" ? _glassRoom() : 0)] }",
+      "detail": "= { [0, @theme.searchFieldPadding + (@theme.searchFieldIconPlacement == \"end\" ? _glassRoom() : 0), 0, @theme.searchFieldPadding + (@theme.searchFieldIconPlacement == \"start\" ? _glassRoom() : 0)] }",
       "loc": "reference/SearchField"
      },
      {
@@ -100334,7 +100352,7 @@
       "cls": "Toolbar",
       "member": "clip",
       "kind": "attribute",
-      "detail": "= { !this._plain && $theme.segmentedCornerRadius > 0 }",
+      "detail": "= { !this._plain && @theme.segmentedCornerRadius > 0 }",
       "loc": "reference/Toolbar"
      },
      {
@@ -100374,7 +100392,7 @@
       "cls": "Button",
       "member": "stroke",
       "kind": "attribute",
-      "detail": "= { !primary && !plain && $theme.buttonFacePiece == null && $theme.buttonStrokeColor != null ? Stroke(1, $theme.buttonStrokeColor) : null }",
+      "detail": "= { !primary && !plain && @theme.buttonFacePiece == null && @theme.buttonStrokeColor != null ? Stroke(1, @theme.buttonStrokeColor) : null }",
       "loc": "reference/Button"
      },
      {
@@ -100382,7 +100400,7 @@
       "cls": "Card",
       "member": "stroke",
       "kind": "attribute",
-      "detail": "= { $theme.cardStrokeColor == null ? null : Stroke(1, $theme.cardStrokeColor) }",
+      "detail": "= { @theme.cardStrokeColor == null ? null : Stroke(1, @theme.cardStrokeColor) }",
       "loc": "reference/Card"
      },
      {
@@ -100390,7 +100408,7 @@
       "cls": "DataGridCell",
       "member": "stroke",
       "kind": "attribute",
-      "detail": "= { this._outlined() ? Stroke(2, $theme.colorAccent) : null }",
+      "detail": "= { this._outlined() ? Stroke(2, @theme.colorAccent) : null }",
       "loc": "reference/DataGridCell"
      },
      {
@@ -100406,7 +100424,7 @@
       "cls": "MenuBar",
       "member": "stroke",
       "kind": "attribute",
-      "detail": "= { $theme.menuBarStrokeColor != null ? [null, null, Stroke(1, $theme.menuBarStrokeColor), null] : null }",
+      "detail": "= { @theme.menuBarStrokeColor != null ? [null, null, Stroke(1, @theme.menuBarStrokeColor), null] : null }",
       "loc": "reference/MenuBar"
      },
      {
@@ -100414,7 +100432,7 @@
       "cls": "ProgressBar",
       "member": "stroke",
       "kind": "attribute",
-      "detail": "= { $theme.sliderTrackStrokeColor == null || $theme.progressBarPiece != null ? null : Stroke(1, $theme.sliderTrackStrokeColor) }",
+      "detail": "= { @theme.sliderTrackStrokeColor == null || @theme.progressBarPiece != null ? null : Stroke(1, @theme.sliderTrackStrokeColor) }",
       "loc": "reference/ProgressBar"
      },
      {
@@ -100422,7 +100440,7 @@
       "cls": "SearchField",
       "member": "stroke",
       "kind": "attribute",
-      "detail": "= { this.focused ? $theme.searchFieldFocusedStroke : $theme.searchFieldStroke }",
+      "detail": "= { this.focused ? @theme.searchFieldFocusedStroke : @theme.searchFieldStroke }",
       "loc": "reference/SearchField"
      },
      {
@@ -100430,7 +100448,7 @@
       "cls": "Segmented",
       "member": "stroke",
       "kind": "attribute",
-      "detail": "= { _outlined && _plain ? Stroke(1, $theme.colorControlStroke) : null }",
+      "detail": "= { _outlined && _plain ? Stroke(1, @theme.colorControlStroke) : null }",
       "loc": "reference/Segmented"
      },
      {
@@ -100446,7 +100464,7 @@
       "cls": "TableRow",
       "member": "stroke",
       "kind": "attribute",
-      "detail": "= { active && this._table?.focusVisible == true ? Stroke(1, $theme.colorAccent) : null }",
+      "detail": "= { active && this._table?.focusVisible == true ? Stroke(1, @theme.colorAccent) : null }",
       "loc": "reference/TableRow"
      },
      {
@@ -100470,7 +100488,7 @@
       "cls": "Toast",
       "member": "stroke",
       "kind": "attribute",
-      "detail": "= { $theme.tooltipStrokeColor != null && $theme.toastFramePiece == null ? Stroke(1, $theme.tooltipStrokeColor) : null }",
+      "detail": "= { @theme.tooltipStrokeColor != null && @theme.toastFramePiece == null ? Stroke(1, @theme.tooltipStrokeColor) : null }",
       "loc": "reference/Toast"
      },
      {
@@ -100478,7 +100496,7 @@
       "cls": "ToolButton",
       "member": "stroke",
       "kind": "attribute",
-      "detail": "= { toggle && on && this._plain ? Stroke(1, $theme.colorControlStroke) : null }",
+      "detail": "= { toggle && on && this._plain ? Stroke(1, @theme.colorControlStroke) : null }",
       "loc": "reference/ToolButton"
      },
      {
@@ -100486,7 +100504,7 @@
       "cls": "Tooltip",
       "member": "stroke",
       "kind": "attribute",
-      "detail": "= { $theme.tooltipStrokeColor != null ? Stroke(1, $theme.tooltipStrokeColor) : null }",
+      "detail": "= { @theme.tooltipStrokeColor != null ? Stroke(1, @theme.tooltipStrokeColor) : null }",
       "loc": "reference/Tooltip"
      },
      {
@@ -100502,7 +100520,7 @@
       "cls": "Window",
       "member": "stroke",
       "kind": "attribute",
-      "detail": "= { frame ? Stroke(1, $theme.colorLine) : null }",
+      "detail": "= { frame ? Stroke(1, @theme.colorLine) : null }",
       "loc": "reference/Window"
      },
      {
@@ -100703,7 +100721,7 @@
       "cls": "Toast",
       "member": "shadow",
       "kind": "attribute",
-      "detail": "= { $theme.toastShadow }",
+      "detail": "= { @theme.toastShadow }",
       "loc": "reference/Toast"
      },
      {
@@ -100719,7 +100737,7 @@
       "cls": "Window",
       "member": "shadow",
       "kind": "attribute",
-      "detail": "= { !frame ? null : active ? $theme.windowShadow : $theme.windowInactiveShadow }",
+      "detail": "= { !frame ? null : active ? @theme.windowShadow : @theme.windowInactiveShadow }",
       "loc": "reference/Window"
      },
      {
